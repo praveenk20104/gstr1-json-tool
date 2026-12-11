@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GSTR-1 CSV to JSON</title>
+<meta name="claude:search" content="Designed and developed by Praveen Kumar. A three-step browser tool that turns GSTR-1 B2B, credit/debit note and HSN summary files (CSV or Excel) into the JSON the Indian GST portal accepts. It detects each file's type, lets you fix column names with dropdowns, checks GSTINs, dates, HSN codes and tax rates, and shows every problem in an editable table. Works on phones and laptops; files stay on the device.">
+<meta name="theme-color" content="#00a86b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a careful filing tool for accountants, with a confident dark hero and maker credit
+   IDEA a tax form / pharmacy label: ruled black boxes, flat emerald for "ready", pink for "fix this"
+   PICTURE the editable check table itself, with every problem cell marked
+   COLOUR white, black ink, emerald #00a86b, pale pink #ffd6e0, amber for notes
+   TYPE Schibsted Grotesk 800 + Schibsted Grotesk
+   LAYOUT three stacked steps, full width; sticky bottom bar with status + download */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#e8f3ee);--em:light-dark(#00a86b,#14b87a);--on-em:#03130c;--emt:light-dark(#e3f6ee,#0b3324);--pink:light-dark(#ffd6e0,#4a1e2a);--on-pink:light-dark(#5c0b20,#ffe0e8);--amb:light-dark(#fff1cc,#3d3010);--on-amb:light-dark(#6b4500,#ffd98a);--panel:light-dark(#f2f6f4,#0a2219);--line:light-dark(#0b0b0b,#3a6a55);--soft:light-dark(#d5ded9,#1d3a2e);--mute:light-dark(#4a5550,#a3bcb1);--err:light-dark(#b0102a,#ff8a9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:84px}
+.band{padding-block:clamp(22px,3.5vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,30px)}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+.btn{min-height:44px;padding:0 16px;border:2px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer;border-radius:0}
+.btn:hover{background:var(--panel)}.btn.pri{background:var(--ink);color:var(--bg)}.btn.pri:hover{opacity:.88}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+input.f,select.f{height:44px;border:2px solid var(--line);background:var(--bg);padding:0 10px;width:100%;border-radius:0}
+.mute{color:var(--mute)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.step{display:flex;gap:12px;align-items:baseline;margin-bottom:14px;flex-wrap:wrap}
+.step b{background:var(--ink);color:var(--bg);font-size:14px;padding:3px 9px;font-weight:800;white-space:nowrap}
+.step b.done{background:var(--em);color:var(--on-em)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:radial-gradient(900px 480px at 88% 8%,#0f4a33 0%,transparent 62%),radial-gradient(600px 400px at 0% 100%,#0b2a1e 0%,transparent 70%),#050a07;color:#eaf5ef}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:clamp(24px,4.5vw,52px)}
+.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:18px;letter-spacing:-.01em}
+.brand svg{width:36px;height:36px;flex:none}
+.navr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.by{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:5px 16px 5px 5px;border:1.5px solid #2c5a45;border-radius:999px;color:#eaf5ef;text-decoration:none;font-size:14px;background:rgba(255,255,255,.05)}
+.by:hover{border-color:#00d68a;background:rgba(0,214,138,.08)}
+.av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#00d68a,#00a86b);color:#03130c;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.by b{font-weight:800}
+.navl{color:#b9d8c9;font-weight:700;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(40px,6.2vw,72px);line-height:1;letter-spacing:-.035em}
+.hero p{margin:18px 0 0;max-width:34em;font-size:18px;color:#c9e2d6}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chips span{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1.5px solid #24493a;background:rgba(255,255,255,.04);font-size:14px;font-weight:700}
+.chips svg{width:16px;height:16px;flex:none}
+.pic{position:relative;aspect-ratio:13/9;width:100%}
+.pic svg{position:absolute;inset:0;width:100%;height:100%}
+.flow{stroke-dasharray:4 10;animation:flow 1.1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-28}}
+.me{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:12px 14px;margin-top:clamp(24px,4vw,44px);background:#fff;color:#0b0b0b;border:2px solid #0b0b0b;box-shadow:8px 8px 0 #00a86b;padding:18px}
+.me label{display:grid;gap:4px;font-size:14px;font-weight:700}
+.me .f{border-color:#0b0b0b;background:#fff;color:#0b0b0b}
+#gstin{text-transform:uppercase;letter-spacing:.04em}
+.hint{font-size:13px;font-weight:500;color:#3d4a44;min-height:1.3em}.hint.bad{color:#b0102a}.hint.ok{color:#00754a}
+.me .step{grid-column:1/-1;margin:0}.me .step b{background:#0b0b0b;color:#fff}.me .step b.done{background:#00a86b;color:#03130c}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.pic{max-width:560px}.me{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.me .g{grid-column:1/-1}}
+@media(max-width:600px){.navl{display:none}.by{font-size:13px}.me{box-shadow:5px 5px 0 #00a86b}}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <nav class="nav" aria-label="Site">
+      <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#00a86b"/><path d="M9 6h12l6 6v18H9z" fill="#fff"/><path d="M21 6v6h6" fill="none" stroke="#03130c" stroke-width="2"/><text x="18" y="26" font-family="Arial,sans-serif" font-weight="900" font-size="9" text-anchor="middle" fill="#03130c">{ }</text></svg>GSTR-1 JSON</div>
+      <div class="navr"><a class="navl" href="#maker">Need an automation sheet?</a>
+      <a class="by" href="https://praveenjha.netlify.app/" target="_blank" rel="noopener"><span class="av">PK</span><span>Designed &amp; developed by <b>Praveen Kumar</b> ↗</span></a></div>
+    </nav>
+    <div class="hero">
+      <div>
+        <h1>GSTR-1 CSV to JSON, checked cell by cell</h1>
+        <p>Upload your B2B, credit/debit note and HSN files. Every GSTIN, date, HSN code and tax rate is checked, mistakes are shown in one table, and you get the JSON for the GST portal.</p>
+        <div class="chips">
+          <span><svg viewBox="0 0 16 16"><path d="M2 8.5l4 4 8-9" fill="none" stroke="#00d68a" stroke-width="2.4"/></svg>Files stay on your device</span>
+          <span><svg viewBox="0 0 16 16"><path d="M2 8.5l4 4 8-9" fill="none" stroke="#00d68a" stroke-width="2.4"/></svg>50,000 rows in about a second</span>
+          <span><svg viewBox="0 0 16 16"><path d="M2 8.5l4 4 8-9" fill="none" stroke="#00d68a" stroke-width="2.4"/></svg>22,614 HSN/SAC codes built in</span>
+        </div>
+      </div>
+      <div class="pic" aria-hidden="true">
+        <svg viewBox="0 0 520 360">
+          <defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9f3ee"/></linearGradient>
+          <linearGradient id="gj" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2a1f"/><stop offset="1" stop-color="#08140f"/></linearGradient></defs>
+          <rect x="22" y="40" width="236" height="276" fill="#000" opacity=".35" transform="translate(8 10)"/>
+          <rect x="22" y="40" width="236" height="276" fill="url(#gl)" stroke="#0b0b0b" stroke-width="2"/>
+          <rect x="22" y="40" width="236" height="34" fill="#00a86b"/>
+          <text x="36" y="62" font-family="Schibsted Grotesk,Arial,sans-serif" font-size="13" font-weight="800" fill="#03130c">HSN · UQC · Taxable · Rate</text>
+          <g font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#33423b">
+            <g id="rw"><rect x="22" y="74" width="236" height="34" fill="none" stroke="#d5ded9"/></g>
+            <use href="#rw" y="34"/><use href="#rw" y="68"/><use href="#rw" y="102"/><use href="#rw" y="136"/><use href="#rw" y="170"/><use href="#rw" y="204"/>
+            <text x="34" y="95">73211190</text><text x="118" y="95">KGS</text><text x="168" y="95">4,34,464</text><text x="234" y="95">18</text>
+            <text x="34" y="129">73211190</text><text x="118" y="129">PCS</text><text x="168" y="129">38,81,935</text><text x="234" y="129">18</text>
+            <rect x="23" y="143" width="234" height="32" fill="#ffd6e0"/><rect x="23" y="143" width="4" height="32" fill="#b0102a"/>
+            <text x="34" y="163" fill="#5c0b20" font-weight="700" text-decoration="line-through">73211191</text><text x="112" y="163" fill="#5c0b20" font-family="Schibsted Grotesk,Arial,sans-serif" font-weight="700" font-size="12">→ Suggest: 73211190</text>
+            <rect x="23" y="177" width="234" height="32" fill="#e3f6ee"/>
+            <text x="34" y="197">998719</text><text x="118" y="197" font-weight="700" fill="#00754a">NA</text><text x="168" y="197">10,000</text><text x="234" y="197">18</text>
+            <text x="34" y="231">84818030</text><text x="118" y="231">NOS</text><text x="168" y="231">50,000</text><text x="234" y="231">18</text>
+            <text x="34" y="265">73219000</text><text x="118" y="265">PCS</text><text x="168" y="265">15,000</text><text x="234" y="265">18</text>
+          </g>
+          <path class="flow" d="M262 186 C 300 186, 300 150, 336 150" fill="none" stroke="#00d68a" stroke-width="3"/>
+          <circle cx="336" cy="150" r="5" fill="#00d68a"/>
+          <rect x="322" y="70" width="186" height="200" fill="#000" opacity=".35" transform="translate(8 10)"/>
+          <rect x="322" y="70" width="186" height="200" fill="url(#gj)" stroke="#2c5a45" stroke-width="2"/>
+          <g font-family="ui-monospace,Menlo,monospace" font-size="12">
+            <text x="338" y="98" fill="#eaf5ef">{</text>
+            <text x="350" y="120" fill="#7fe3b8">"gstin"</text><text x="408" y="120" fill="#eaf5ef">: "07…ZH",</text>
+            <text x="350" y="142" fill="#7fe3b8">"fp"</text><text x="384" y="142" fill="#eaf5ef">: "112026",</text>
+            <text x="350" y="164" fill="#7fe3b8">"b2b"</text><text x="390" y="164" fill="#eaf5ef">: [ … ],</text>
+            <text x="350" y="186" fill="#7fe3b8">"cdnr"</text><text x="398" y="186" fill="#eaf5ef">: [ … ],</text>
+            <text x="350" y="208" fill="#7fe3b8">"hsn"</text><text x="390" y="208" fill="#eaf5ef">: { … }</text>
+            <text x="338" y="230" fill="#eaf5ef">}</text>
+          </g>
+          <g transform="translate(372 286) rotate(-6)"><rect x="-4" y="-4" width="148" height="44" fill="none" stroke="#00d68a" stroke-width="2"/><rect width="140" height="36" fill="#00a86b"/><text x="70" y="23" font-family="Schibsted Grotesk,Arial,sans-serif" font-size="13" font-weight="800" fill="#03130c" text-anchor="middle">Ready for upload ✓</text></g>
+        </svg>
+      </div>
+    </div>
+    <form class="me" id="me" onsubmit="return false" autocomplete="on">
+      <div class="step"><b id="s1">Step 1</b><h2 style="font-size:20px">Your details</h2></div>
+      <label class="g">Your GSTIN<input class="f" id="gstin" maxlength="15" autocapitalize="characters" spellcheck="false" placeholder="07ABCDE1234F1Z5"><span class="hint" id="gHint"></span></label>
+      <label>Return month<select class="f" id="month"></select></label>
+      <label>Year<select class="f" id="year"></select></label>
+      <label>Annual turnover<select class="f" id="turn"><option value="4">Up to ₹5 crore</option><option value="6">Above ₹5 crore</option></select><span class="hint">Sets minimum HSN digits (4 or 6)</span></label>
+    </form>
+  </div>
+</header>
+
+<style>
+.drop{position:relative;display:grid;place-items:center;text-align:center;gap:4px;min-height:150px;border:2px dashed var(--line);background:var(--panel);padding:20px;cursor:pointer}
+.drop.over{background:var(--emt);border-style:solid}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop b{font-size:19px}
+.bar2{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-top:12px}
+.sample{background:var(--pink);color:var(--on-pink);padding:8px 12px;font-size:15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sample .btn{border-color:currentColor;background:transparent;color:inherit}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;margin-top:14px}
+.card{border:2px solid var(--line);background:var(--bg);display:grid;align-content:start}
+.card .hd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:12px 14px;border-bottom:1px solid var(--soft)}
+.card .nm{font-weight:800;overflow-wrap:anywhere}
+.card .x{min-width:40px;min-height:40px;border:0;background:none;font-size:22px;cursor:pointer;color:var(--mute)}
+.card .bd{padding:12px 14px;display:grid;gap:10px}
+.tag{display:inline-block;font-size:13px;font-weight:800;padding:2px 8px;background:var(--ink);color:var(--bg)}
+.tag.bad{background:var(--err);color:#fff}
+.card .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:15px}
+.card select{height:40px;border:2px solid var(--line);background:var(--bg);padding:0 8px;max-width:100%}
+.maps summary{cursor:pointer;font-weight:700;font-size:15px;min-height:36px;display:flex;align-items:center}
+.mt{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.mt td{padding:5px 4px;border-top:1px solid var(--soft);vertical-align:middle}
+.mt td:first-child{font-weight:700;width:42%}
+.mt select{width:100%;height:36px;font-size:14px}
+.st{font-size:12px;font-weight:700;white-space:nowrap}
+.st.miss{color:var(--err)}.st.guess{color:var(--on-amb);background:var(--amb);padding:1px 5px}.st.add{color:var(--mute)}
+.tpl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+</style>
+<section class="band" aria-labelledby="h2">
+  <div class="wrap">
+    <div class="step"><b id="s2">Step 2</b><h2 id="h2">Upload your data</h2></div>
+    <label class="drop" id="drop">
+      <b>Tap to choose, or drop your files here</b>
+      <span class="mute">CSV or Excel (.xlsx). Each file or sheet is sorted into B2B, CN/DN or HSN by its columns.</span>
+      <input type="file" id="pick" multiple accept=".csv,.txt,.xlsx,.xls,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    </label>
+    <div class="bar2">
+      <div class="sample" id="sample" hidden><span>Showing sample files with a few mistakes on purpose.</span><button class="btn sm" type="button" id="clearSample">Clear sample</button></div>
+      <div class="tpl"><span class="mute">Blank templates:</span><button class="btn sm" type="button" data-tpl="b2b">B2B</button><button class="btn sm" type="button" data-tpl="cdnr">CN / DN</button><button class="btn sm" type="button" data-tpl="hsn">HSN</button></div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<style>
+.s3{border-top:2px solid var(--line)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.tabs button{min-height:44px;padding:0 14px;border:2px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer;display:flex;gap:8px;align-items:center}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs .n{font-size:12px;padding:1px 6px;background:var(--err);color:#fff}.tabs .n.ok{background:var(--em);color:var(--on-em)}
+.kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.kpi{border:2px solid var(--line);padding:8px 12px;min-width:130px}
+.kpi strong{display:block;font-size:24px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi.e{background:var(--pink);color:var(--on-pink);border-color:transparent}.kpi.k{background:var(--emt)}
+.blanks{border:2px solid var(--line);padding:12px 14px;margin-bottom:12px;background:var(--panel)}
+.blanks h3{font-size:17px;margin-bottom:8px}
+.bl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:10px 16px}
+.bl label{display:grid;gap:4px;font-size:14px;font-weight:700}
+.bl .f{height:40px;font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.seg{display:flex;flex-wrap:wrap}
+.seg button{min-height:40px;padding:0 12px;border:2px solid var(--line);margin-right:-2px;background:var(--bg);font-weight:700;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border:1px solid var(--soft)}
+.legend .le::before{background:var(--pink);border-color:var(--err)}.legend .lw::before{background:var(--amb)}.legend .lf::before{background:var(--emt)}
+.gw{position:relative;height:min(62vh,560px);overflow:auto;border:2px solid var(--line);background:var(--bg);-webkit-overflow-scrolling:touch}
+.gh,.gr{display:grid;width:max-content;min-width:100%}
+.gh{position:sticky;top:0;z-index:3;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700}
+.gh div{padding:8px 8px;border-right:1px solid color-mix(in srgb,var(--bg) 25%,transparent);line-height:1.2;display:flex;align-items:end}
+.gh .req::after{content:" *";color:var(--em)}
+.gb{position:relative}
+.gr{position:absolute;left:0;height:38px}
+.gc{padding:0 8px;height:38px;line-height:37px;border-right:1px solid var(--soft);border-bottom:1px solid var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;cursor:pointer;font-variant-numeric:tabular-nums}
+.gc:hover{outline:2px solid var(--line);outline-offset:-2px}
+.gc.ln{position:sticky;left:0;z-index:2;background:var(--panel);color:var(--mute);font-size:12px;cursor:default;text-align:right}
+.gc.ln.e{color:var(--err);font-weight:800}
+.gc.f1{background:var(--emt)}.gc.f2{background:var(--amb);color:var(--on-amb)}.gc.f3{background:var(--pink);color:var(--on-pink);box-shadow:inset 3px 0 0 var(--err);font-weight:700}
+.gc.blank.f3::after{content:"blank";font-weight:500;font-style:italic;opacity:.7}
+.gc.sel{outline:3px solid var(--em);outline-offset:-3px}
+.empty{padding:40px 16px;text-align:center;color:var(--mute)}
+.plist{margin-top:12px}
+.plist summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;align-items:center}
+.plist ol{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto;border:1px solid var(--soft)}
+.plist li{display:grid;grid-template-columns:5.5em 12em minmax(0,1fr);gap:8px;padding:8px 10px;border-bottom:1px solid var(--soft);font-size:14px;cursor:pointer}
+.plist li:hover{background:var(--panel)}
+.plist li b{color:var(--err)}
+@media(max-width:600px){.plist li{grid-template-columns:4.5em minmax(0,1fr)}.plist li span:last-child{grid-column:1/-1}}
+</style>
+<section class="band s3" aria-labelledby="h3">
+  <div class="wrap">
+    <div class="step"><b id="s3">Step 3</b><h2 id="h3">Check, fix and download</h2></div>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="panel"><div class="empty">Upload a file in Step 2 to see it here.</div></div>
+  </div>
+</section>
+
+<style>
+.sum{background:var(--panel);border-top:2px solid var(--line)}
+.sum .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(18px,3vw,40px)}
+.tw{overflow-x:auto;border:2px solid var(--line);background:var(--bg)}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t th,table.t td{padding:8px;border-bottom:1px solid var(--soft);text-align:left}
+table.t th{font-size:13px}
+table.t tr.tot td{border-top:2px solid var(--line);font-weight:800}
+.note{margin-top:10px;font-size:14px}
+.sum pre{margin:0;max-height:340px;overflow:auto;background:var(--bg);border:2px solid var(--line);padding:12px;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.dls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media(max-width:860px){.sum .wrap{grid-template-columns:minmax(0,1fr)}}
+.sbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px max(5vw,16px) max(10px,env(safe-area-inset-bottom,0px));border-top:2px solid var(--line);background:var(--bg)}
+.sbar.ok{background:var(--em);color:var(--on-em)}.sbar.bad{background:var(--pink);color:var(--on-pink)}
+.sbar strong{font-size:17px}
+.sbar .b{display:flex;gap:8px}
+.sbar .btn{background:#0b0b0b;color:#fff;border-color:#0b0b0b}.sbar .btn.alt{background:transparent;color:inherit;border-color:currentColor}
+.sbar .btn:disabled{opacity:.45}
+@media(max-width:600px){.sbar{padding-top:8px}.sbar strong{font-size:15px}.sbar .b{width:100%}.sbar .btn{flex:1}}
+</style>
+<section class="band sum" aria-labelledby="h4">
+  <div class="wrap">
+    <div>
+      <h2 id="h4" style="margin-bottom:12px">Totals going into the JSON</h2>
+      <div class="tw"><table class="t" id="tot"></table></div>
+      <div class="note mute" id="xcheck"></div>
+      <div class="dls" id="dls"></div>
+    </div>
+    <div>
+      <h2 style="margin-bottom:12px">JSON preview</h2>
+      <pre id="pre">{}</pre>
+    </div>
+  </div>
+</section>
+
+<style>
+.maker{background:radial-gradient(700px 360px at 100% 0%,#0f4a33 0%,transparent 65%),#050a07;color:#eaf5ef}
+.mk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.who{display:flex;gap:18px;align-items:center}
+.who .av{width:86px;height:86px;font-size:30px;box-shadow:0 0 0 6px rgba(0,214,138,.15)}
+.who small{display:block;color:#9fc4b3;font-size:14px;font-weight:700}
+.who h2{font-size:clamp(30px,4vw,44px);color:#fff}
+.who p{margin:6px 0 0;color:#c9e2d6;max-width:30em}
+.ask{border:2px solid #2c5a45;background:rgba(255,255,255,.04);padding:clamp(18px,3vw,28px);display:grid;gap:12px}
+.ask h3{font-size:clamp(22px,2.6vw,28px);color:#fff}
+.ask p{margin:0;color:#c9e2d6}
+.mail{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;color:#0b0b0b;padding:6px 6px 6px 14px;border:2px solid #00a86b}
+.mail span{font-weight:800;font-size:17px;overflow-wrap:anywhere;flex:1 1 220px}
+.mail .btn{min-height:40px;border-color:#0b0b0b;background:#fff;color:#0b0b0b}
+.acts2{display:flex;flex-wrap:wrap;gap:10px}
+.acts2 a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;font-weight:800;text-decoration:none;border:2px solid #00d68a;flex:1 1 180px}
+.acts2 .g1{background:#00d68a;color:#03130c}.acts2 .g1:hover{background:#3de6a6}
+.acts2 .g2{color:#eaf5ef}.acts2 .g2:hover{background:rgba(0,214,138,.12)}
+.foot{background:#050a07;color:#9fc4b3;border-top:1px solid #1c3a2d;font-size:14px;padding-top:18px;padding-bottom:18px}
+.foot .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+.foot a{color:#eaf5ef;font-weight:700}
+@media(max-width:860px){.mk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.who{flex-direction:column;align-items:flex-start}.who .av{width:68px;height:68px;font-size:24px}}
+</style>
+<section class="band maker" id="maker" aria-labelledby="mkT">
+  <div class="wrap mk">
+    <div class="who"><span class="av">PK</span><div><small>Designed &amp; developed by</small><h2 id="mkT">Praveen Kumar</h2><p>Data Analyst &amp; MIS Executive, New Delhi. Builds Excel and Google Sheets automation, MIS dashboards and tools like this one.</p></div></div>
+    <div class="ask">
+      <h3>Need an automation sheet for your work?</h3>
+      <p>GST reconciliation, MIS reports, Google Sheets that update themselves. Email what you do by hand today, and get a sheet that does it for you.</p>
+      <div class="mail"><span id="mailAddr">praveenk20104@gmail.com</span><button class="btn sm" type="button" id="copyMail">Copy email</button></div>
+      <div class="acts2"><a class="g1" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=praveenk20104@gmail.com&amp;su=Automation%20sheet%20request" target="_blank" rel="noopener">Write on Gmail</a><a class="g2" href="https://praveenjha.netlify.app/" target="_blank" rel="noopener">View portfolio ↗</a></div>
+    </div>
+  </div>
+</section>
+<footer class="band foot"><div class="wrap"><span>GSTR-1 CSV to JSON · Designed &amp; developed by <a href="https://praveenjha.netlify.app/" target="_blank" rel="noopener">Praveen Kumar</a></span><span>Automation sheets: <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=praveenk20104@gmail.com&amp;su=Automation%20sheet%20request" target="_blank" rel="noopener">praveenk20104@gmail.com</a></span></div></footer>
+<style>
+.ov{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);color:var(--ink);border:2px solid var(--line);width:min(560px,100%);max-height:calc(100svh - 32px);overflow:auto;padding:18px;display:grid;gap:12px}
+.sheet h3{font-size:20px}
+.msgs{display:grid;gap:6px}
+.msgs div{padding:8px 10px;font-size:14px;background:var(--pink);color:var(--on-pink)}
+.msgs div.w{background:var(--amb);color:var(--on-amb)}.msgs div.i{background:var(--emt);color:var(--ink)}
+.sheet label{display:grid;gap:4px;font-weight:700;font-size:14px}
+.sug{display:grid;gap:6px}
+.sug button{text-align:left;border:2px solid var(--line);background:var(--bg);padding:8px 10px;cursor:pointer;font-size:14px;min-height:44px}
+.sug button:hover{background:var(--panel)}
+.sug b{font-variant-numeric:tabular-nums}
+.chk{display:flex!important;grid-template-columns:none;gap:10px;align-items:center;font-weight:500!important}
+.chk input{width:22px;height:22px}
+.chk[hidden]{display:none!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .btn{flex:1 1 140px}
+@media(max-width:600px){.ov{place-items:end stretch;padding:0}.sheet{width:100%;border-width:2px 0 0;max-height:88svh}}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--bg);padding:12px 18px;font-weight:700;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+<div class="sbar" id="sbar"><div><strong id="sbT">Start with Step 1 and Step 2</strong><div id="sbS" style="font-size:14px"></div></div><div class="b"><button class="btn" id="dl" type="button" disabled>Download JSON</button><button class="btn alt" id="cp" type="button" disabled>Copy JSON</button></div></div>
+<div class="ov" id="ed" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="edT">
+  <h3 id="edT">Fix cell</h3>
+  <div class="msgs" id="edM"></div>
+  <label><span id="edL">New value</span><span id="edF"></span></label>
+  <div class="sug" id="edS"></div>
+  <label class="chk" id="edAW"><input type="checkbox" id="edA"><span id="edAT"></span></label>
+  <div class="acts"><button class="btn pri" type="button" id="edN">Save and go to next problem</button><button class="btn" type="button" id="edV">Save</button><button class="btn" type="button" id="edC">Cancel</button></div>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* GSTR-1 CSV/Excel -> JSON engine: detect type, match columns, auto-fix, validate, build JSON. No DOM. */
+const ENG = (() => {
+  "use strict";
+  /* ---------- reference data ---------- */
+  const STATES = {"01":"Jammu and Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","25":"Daman and Diu","26":"Dadra and Nagar Haveli and Daman and Diu","27":"Maharashtra","29":"Karnataka","30":"Goa","31":"Lakshadweep","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","35":"Andaman and Nicobar Islands","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh","96":"Foreign Country","97":"Other Territory"};
+  const norm = s => String(s == null ? "" : s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9%]/g, "");
+  const SN = {};
+  for (const k in STATES) SN[norm(STATES[k])] = k;
+  Object.assign(SN, {nctofdelhi:"07",newdelhi:"07",orissa:"21",pondicherry:"34",uttaranchal:"05",andamanandnicobar:"35",dadraandnagarhaveli:"26",jandk:"01",up:"09",mp:"23"});
+  const RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40];
+  const ITYPES = [["Regular B2B","R"],["SEZ supplies with payment","SEWP"],["SEZ supplies without payment","SEWOP"],["Deemed Exp","DE"],["Intra-State supplies attracting IGST","CBW"]];
+  const UQCS = "BAG-BAGS,BAL-BALE,BDL-BUNDLES,BKL-BUCKLES,BOU-BILLION OF UNITS,BOX-BOX,BTL-BOTTLES,BUN-BUNCHES,CAN-CANS,CBM-CUBIC METERS,CCM-CUBIC CENTIMETERS,CMS-CENTIMETERS,CTN-CARTONS,DOZ-DOZENS,DRM-DRUMS,GGK-GREAT GROSS,GMS-GRAMMES,GRS-GROSS,GYD-GROSS YARDS,KGS-KILOGRAMS,KLR-KILOLITRE,KME-KILOMETRE,LTR-LITRES,MLT-MILILITRE,MTR-METERS,MTS-METRIC TON,NOS-NUMBERS,OTH-OTHERS,PAC-PACKS,PCS-PIECES,PRS-PAIRS,QTL-QUINTAL,ROL-ROLLS,SET-SETS,SQF-SQUARE FEET,SQM-SQUARE METERS,SQY-SQUARE YARDS,TBS-TABLETS,TGM-TEN GROSS,THD-THOUSANDS,TON-TONNES,TUB-TUBES,UGS-US GALLONS,UNT-UNITS,YDS-YARDS,NA".split(",");
+  const UQ = {};
+  for (const u of UQCS) { const [c, n] = u.split("-"); UQ[norm(c)] = u; if (n) { UQ[norm(n)] = u; UQ[norm(u)] = u; } }
+  Object.assign(UQ, {piece:"PCS-PIECES",pc:"PCS-PIECES",pcs:"PCS-PIECES",no:"NOS-NUMBERS",nos:"NOS-NUMBERS",number:"NOS-NUMBERS",numbers:"NOS-NUMBERS",kg:"KGS-KILOGRAMS",kgs:"KGS-KILOGRAMS",kilogram:"KGS-KILOGRAMS",kilo:"KGS-KILOGRAMS",ltr:"LTR-LITRES",litre:"LTR-LITRES",liter:"LTR-LITRES",liters:"LTR-LITRES",l:"LTR-LITRES",mtr:"MTR-METERS",meter:"MTR-METERS",metre:"MTR-METERS",metres:"MTR-METERS",mt:"MTS-METRIC TON",gm:"GMS-GRAMMES",gram:"GMS-GRAMMES",grams:"GMS-GRAMMES",set:"SET-SETS",pair:"PRS-PAIRS",pairs:"PRS-PAIRS",dozen:"DOZ-DOZENS",box:"BOX-BOX",boxes:"BOX-BOX",unit:"UNT-UNITS",units:"UNT-UNITS",other:"OTH-OTHERS",others:"OTH-OTHERS",roll:"ROL-ROLLS",bottle:"BTL-BOTTLES",bag:"BAG-BAGS",carton:"CTN-CARTONS",tonne:"TON-TONNES",ton:"TON-TONNES",sqft:"SQF-SQUARE FEET",sqm:"SQM-SQUARE METERS",na:"NA"});
+
+  /* ---------- column definitions, in the exact output order ---------- */
+  // req: column must exist. need: value can't be blank. kind: how the value is cleaned and checked.
+  const C = (k, h, kind, req, need, al, w) => ({k, h, kind, req, need, al: [h, ...al].map(norm), w});
+  const TYPES = {
+    b2b: {label: "B2B invoices", cols: [
+      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,["GSTIN of Recipient","Recipient GSTIN","Customer GSTIN","Buyer GSTIN","Party GSTIN","GSTIN/UIN","GSTIN","GST No","GST Number"],170),
+      C("name","Receiver Name","name",0,0,["Customer Name","Party Name","Buyer Name","Recipient Name","Name"],170),
+      C("no","Invoice Number","docno",1,1,["Invoice No","Invoice No.","Inv No","Bill No","Bill Number","Voucher No"],170),
+      C("dt","Invoice date","date",1,1,["Invoice Date","Inv Date","Bill Date","Voucher Date","Date"],120),
+      C("val","Invoice Value","amt",1,1,["Inv Value","Total Invoice Value","Bill Amount","Bill Value","Gross Amount"],120),
+      C("pos","Place Of Supply","pos",0,0,["POS","Place of Supply (POS)","State"],170),
+      C("rc","Reverse Charge","yn",0,0,["RCM","Reverse Charge (Y/N)"],90),
+      C("diff","Applicable % of Tax Rate","diff",0,0,["Applicable %","Differential %","Diff Percent"],110),
+      C("ityp","Invoice Type","ityp",0,0,["Inv Type","Type of Invoice"],220),
+      C("etin","E-Commerce GSTIN","etin",0,0,["Ecommerce GSTIN","E Commerce GSTIN","ECO GSTIN"],170),
+      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %","Rate %","Rate (%)"],70),
+      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable","Assessable Value"],130),
+      C("cs","Cess Amount","amt0",1,1,["Cess","Cess Amt"],100)]},
+    cdnr: {label: "Credit / debit notes", cols: [
+      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,["GSTIN of Recipient","Recipient GSTIN","Customer GSTIN","Buyer GSTIN","Party GSTIN","GSTIN/UIN","GSTIN","GST No"],170),
+      C("name","Receiver Name","name",0,0,["Customer Name","Party Name","Buyer Name","Name"],170),
+      C("no","Note Number","docno",1,1,["Note No","Note/Refund Voucher Number","Credit Note No","Debit Note No","CN No","DN No"],160),
+      C("dt","Note Date","date",1,1,["Note/Refund Voucher Date","CN Date","DN Date"],120),
+      C("nt","Note Type","ntty",1,1,["Document Type","Note/Refund Voucher Type","CN/DN"],90),
+      C("pos","Place Of Supply","pos",0,0,["POS","State"],170),
+      C("rc","Reverse Charge","yn",0,0,["RCM"],90),
+      C("ityp","Note Supply Type","ityp",0,0,["Supply Type","Invoice Type"],220),
+      C("val","Note Value","amt",1,1,["Note/Refund Voucher Value","Note Amount","Value"],120),
+      C("diff","Applicable % of Tax Rate","diff",1,0,["Applicable %","Differential %"],110),
+      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %"],70),
+      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable"],130),
+      C("cs","Cess Amount","amt0",1,1,["Cess"],100)]},
+    hsn: {label: "HSN summary", cols: [
+      C("hsn","HSN","hsn",1,1,["HSN Code","HSN/SAC","HSN/SAC Code","SAC","HSN_SC"],100),
+      C("desc","Description","desc",0,0,["HSN Description","Item Description","Product Description","Goods Description"],260),
+      C("uqc","UQC","uqc",1,1,["Unit","UOM","Units"],150),
+      C("qty","Total Quantity","qty",1,1,["Quantity","Qty"],110),
+      C("tv","Total Value","amt",1,1,["Value"],130),
+      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable"],130),
+      C("ia","Integrated Tax Amount","amt0",1,1,["IGST","IGST Amount","Integrated Tax"],130),
+      C("ca","Central Tax Amount","amt0",1,1,["CGST","CGST Amount","Central Tax"],130),
+      C("sa","State/UT Tax Amount","amt0",1,1,["SGST","SGST Amount","UTGST","SGST/UTGST","State Tax","State/UT Tax"],130),
+      C("cs","Cess Amount","amt0",1,1,["Cess"],100),
+      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %"],70)]}
+  };
+  for (const t in TYPES) { const T = TYPES[t]; T.ix = {}; T.cols.forEach((c, i) => T.ix[c.k] = i); }
+
+  /* ---------- small helpers ---------- */
+  const r2 = n => Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const MI = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,sept:9};
+  function num(s) {
+    s = String(s == null ? "" : s).trim(); if (s === "") return null;
+    let neg = false;
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+    s = s.replace(/[,₹\s]|rs\.?|inr/gi, "");
+    if (s[0] === "-") { neg = !neg; s = s.slice(1); }
+    if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+    const v = Number(s); return neg ? -v : v;
+  }
+  const fmtNum = v => { const x = r2(v); return Object.is(x, -0) ? "0" : String(x); };
+  function date(s) {
+    s = String(s == null ? "" : s).trim(); if (!s) return null;
+    let d, m, y, x;
+    if ((x = s.match(/^(\d{5})(\.\d+)?$/))) { const t = new Date(Date.UTC(1899, 11, 30) + Number(x[1]) * 864e5); d = t.getUTCDate(); m = t.getUTCMonth() + 1; y = t.getUTCFullYear(); }
+    else if ((x = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+    else if ((x = s.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2}|\d{4})(?: .*)?$/))) { d = +x[1]; m = +x[2]; y = +x[3]; }
+    else if ((x = s.match(/^(\d{1,2})[-/. ]?([a-z]{3,9})[-/.,' ]+(\d{2}|\d{4})$/i))) { d = +x[1]; m = MI[x[2].toLowerCase().slice(0, x[2].length > 3 && x[2].toLowerCase().startsWith("sept") ? 4 : 3)]; y = +x[3]; }
+    else if ((x = s.match(/^([a-z]{3,9})[-/. ](\d{1,2}),?[-/. ](\d{2}|\d{4})$/i))) { m = MI[x[1].toLowerCase().slice(0, 3)]; d = +x[2]; y = +x[3]; }
+    else return null;
+    if (y < 100) y += 2000;
+    if (!m || m > 12 || d < 1 || d > new Date(y, m, 0).getDate() || y < 2017 || y > 2099) return null;
+    const dd = String(d).padStart(2, "0"), mm = String(m).padStart(2, "0");
+    return {disp: `${dd}-${MON[m - 1]}-${y}`, json: `${dd}-${mm}-${y}`, n: y * 10000 + m * 100 + d};
+  }
+  function gstinError(g) {
+    if (!/^[0-9]{2}[0-9A-Z]{13}$/.test(g)) return g.length !== 15 ? `GSTIN must be 15 characters (this has ${g.length})` : "GSTIN can only have capital letters and digits";
+    if (!STATES[g.slice(0, 2)]) return `GSTIN starts with ${g.slice(0, 2)}, which is not a state code`;
+    const cs = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"; let f = 2, sum = 0;
+    for (let i = 13; i >= 0; i--) { const p = f * cs.indexOf(g[i]); f = f === 2 ? 1 : 2; sum += Math.floor(p / 36) + (p % 36); }
+    const chk = cs[(36 - (sum % 36)) % 36];
+    return chk === g[14] ? null : `GSTIN check digit is wrong: last character should be ${chk} (probably a typo)`;
+  }
+  const docNoError = s => s.length > 16 ? `Too long: ${s.length} characters, the limit is 16` : !/^[0-9A-Za-z/-]+$/.test(s) ? "Only letters, digits, / and - are allowed (no spaces)" : /^[0/-]+$/.test(s) ? "Cannot be only zeros" : null;
+  function posCode(s) {
+    const x = String(s).trim().match(/^(\d{1,2})(?:\D|$)/);
+    if (x) { const c = x[1].padStart(2, "0"); return STATES[c] ? c : null; }
+    return SN[norm(s)] || null;
+  }
+  const posDisp = c => `${c}-${STATES[c]}`;
+  function itype(s) {
+    const n = norm(s);
+    if (n === "r" || n.startsWith("regular") || n === "b2b") return ITYPES[0][0];
+    if (n === "sewp" || (n.includes("sez") && n.includes("with") && !n.includes("without"))) return ITYPES[1][0];
+    if (n === "sewop" || (n.includes("sez") && n.includes("without"))) return ITYPES[2][0];
+    if (n === "de" || n.startsWith("deemed")) return ITYPES[3][0];
+    if (n === "cbw" || n.includes("attractingigst") || n.includes("intrastate")) return ITYPES[4][0];
+    return null;
+  }
+  const itypeCode = l => (ITYPES.find(x => x[0] === l) || ITYPES[0])[1];
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 3) return 99;
+    let p = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const q = [i];
+      for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      p = q;
+    }
+    return p[b.length];
+  }
+
+  /* ---------- HSN master ---------- */
+  let M = null, byLen = null;
+  function setMaster(obj) { M = obj; byLen = {}; for (const k in M) (byLen[k.length] ||= []).push(k); }
+  const hasMaster = () => !!M;
+  const heading = code => M && (M[code.slice(0, 4)] || M[code.slice(0, 2)] || "");
+  function hsnSuggest(code, max = 6) {
+    if (!M) return [];
+    const out = new Map(), L = code.length;
+    const add = (k, why) => { if (!out.has(k) && out.size < max * 3) out.set(k, why); };
+    for (const k of byLen[L] || []) {          // one digit wrong, or two digits swapped
+      let diff = 0, pos = -1;
+      for (let i = 0; i < L && diff < 3; i++) if (k[i] !== code[i]) { diff++; if (pos < 0) pos = i; }
+      if (diff === 1) add(k, "One digit different");
+      else if (diff === 2 && k[pos] === code[pos + 1] && k[pos + 1] === code[pos]) add(k, "Two digits swapped");
+    }
+    for (let p = L - 1; p >= 4 && out.size < max * 2; p--) {   // same family
+      const pre = code.slice(0, p);
+      const before = out.size;
+      for (const k of byLen[L] || []) if (k.startsWith(pre)) add(k, `Same family ${pre}…`);
+      if (out.size > before) break;
+    }
+    if (L === 8 && M[code.slice(0, 6)]) add(code.slice(0, 6), "6-digit code that exists");
+    if (M[code.slice(0, 4)]) add(code.slice(0, 4), "4-digit heading that exists");
+    return [...out].slice(0, max).map(([k, why]) => ({code: k, desc: M[k], why}));
+  }
+
+  /* ---------- parsing ---------- */
+  function parseCSV(text) {
+    text = String(text).replace(/^﻿/, "");
+    const nl = text.indexOf("\n"), first = nl < 0 ? text : text.slice(0, nl);
+    let d = ",", best = -1;
+    for (const c of [",", ";", "\t", "|"]) { const n = first.split(c).length; if (n > best) { best = n; d = c; } }
+    const rows = []; let row = [], f = "", q = false, i = 0, start = 0;
+    const L = text.length;
+    while (i < L) {
+      const c = text.charCodeAt(i);
+      if (q) {
+        if (c === 34) { if (text.charCodeAt(i + 1) === 34) { f += text.slice(start, i + 1); i += 2; start = i; continue; } f += text.slice(start, i); q = false; i++; start = i; continue; }
+        i++; continue;
+      }
+      if (c === 34) { f += text.slice(start, i); q = true; i++; start = i; continue; }
+      if (text[i] === d) { row.push(f + text.slice(start, i)); f = ""; i++; start = i; continue; }
+      if (c === 10 || c === 13) { row.push(f + text.slice(start, i)); rows.push(row); row = []; f = ""; if (c === 13 && text.charCodeAt(i + 1) === 10) i++; i++; start = i; continue; }
+      i++;
+    }
+    if (start < L || f !== "" || row.length) { row.push(f + text.slice(start, L)); rows.push(row); }
+    return rows;
+  }
+  // Header row = the row (in the first 15) whose cells match most known column names.
+  const ALL = new Set(); for (const t in TYPES) for (const c of TYPES[t].cols) c.al.forEach(a => ALL.add(a));
+  function findHeader(rows) {
+    let best = -1, score = 1;
+    for (let i = 0; i < Math.min(rows.length, 15); i++) {
+      let s = 0; for (const c of rows[i]) if (ALL.has(norm(c))) s++;
+      if (s > score) { score = s; best = i; }
+    }
+    return best;
+  }
+  function matchHeaders(headers, type) {
+    const cols = TYPES[type].cols, nh = headers.map(norm), map = {}, how = {}, used = new Set();
+    for (const c of cols) { const i = nh.findIndex((h, j) => !used.has(j) && h && c.al.includes(h)); if (i >= 0) { map[c.k] = i; how[c.k] = "exact"; used.add(i); } }
+    const cand = [];
+    for (const c of cols) {
+      if (map[c.k] != null) continue;
+      nh.forEach((h, i) => {
+        if (used.has(i) || h.length < 3) return;
+        let best = 9;
+        for (const a of c.al) { if (a.length < 5) continue; const d = lev(h, a); if (d <= Math.max(1, Math.floor(a.length * 0.22))) best = Math.min(best, d / a.length); }
+        if (best < 9) cand.push([best, c.k, i]);
+      });
+    }
+    cand.sort((a, b) => a[0] - b[0]);
+    for (const [, k, i] of cand) if (map[k] == null && !used.has(i)) { map[k] = i; how[k] = "guess"; used.add(i); }
+    return {map, how};
+  }
+  // Your rules: Note Number + Note Type = CN/DN; HSN column = HSN; GSTIN + Invoice Number (+ Invoice Type) = B2B.
+  function detect(headers) {
+    const m = t => matchHeaders(headers, t).map;
+    const n = m("cdnr"); if (n.no != null && n.nt != null) return {type: "cdnr", why: "has Note Number and Note Type"};
+    const h = m("hsn"); if (h.hsn != null) return {type: "hsn", why: "has an HSN column"};
+    const b = m("b2b"); if (b.ctin != null && b.no != null) return {type: "b2b", why: b.ityp != null ? "has GSTIN, Invoice Number and Invoice Type" : "has GSTIN and Invoice Number"};
+    return {type: null, why: "no HSN, Note Number + Note Type, or GSTIN + Invoice Number columns found"};
+  }
+
+  /* ---------- build: clean + check every cell ---------- */
+  // ds: {type, rows (arrays of raw strings), lines (original line numbers), map, ov (Map overrides), opt}
+  // ctx: {sup, supState, pEndN (yyyymmdd), period, minHsn}
+  function build(ds, ctx) {
+    const T = TYPES[ds.type], cols = T.cols, NC = cols.length, R = ds.rows.length, ix = T.ix;
+    const cells = new Array(R), flags = new Uint8Array(R * NC), msgs = new Map(), opt = ds.opt, ov = ds.ov;
+    const colIdx = cols.map(c => ds.map[c.k] == null ? -1 : ds.map[c.k]);
+    const mark = (r, c, lvl, m) => { const k = r * NC + c; if (lvl > flags[k]) flags[k] = lvl; const o = msgs.get(k); msgs.set(k, o ? o + "\n" + m : m); };
+    const blanks = new Uint32Array(NC);
+    const nums = ds.type === "hsn" ? new Float64Array(R * NC) : null;
+    const docs = new Map(), hsnSeen = new Map();
+    const sup = ctx.sup, supState = ctx.supState;
+
+    for (let r = 0; r < R; r++) {
+      const src = ds.rows[r], out = new Array(NC);
+      for (let c = 0; c < NC; c++) {
+        const key = r * NC + c;
+        let raw = ov.has(key) ? ov.get(key) : colIdx[c] < 0 ? "" : src[colIdx[c]];
+        raw = raw == null ? "" : String(raw);
+        const t = raw.trim(), col = cols[c];
+        let v = t;
+        const fixed = m => { if (v !== t) mark(r, c, 1, m || `Changed from "${t}"`); };
+        const err = m => mark(r, c, 3, m), warn = m => mark(r, c, 2, m);
+        if (t === "") blanks[c]++;
+        switch (col.kind) {
+          case "gstin": {
+            v = t.toUpperCase().replace(/\s+/g, "");
+            if (!v) { err("Required"); break; }
+            fixed("Made upper-case / removed spaces");
+            const e = gstinError(v); if (e) err(e); else if (v === sup) err("This is your own GSTIN");
+            break; }
+          case "etin": {
+            v = t.toUpperCase().replace(/\s+/g, "");
+            if (!v && opt.etin) { v = opt.etin; mark(r, c, 1, "Filled with your choice"); }
+            if (v) { const e = gstinError(v); if (e) err("E-commerce " + e); }
+            break; }
+          case "name":
+            v = t.replace(/\s+/g, " ");
+            if (!v && opt.name) { v = opt.name; mark(r, c, 1, "Filled with your choice"); }
+            else if (v.length > 99) warn("Very long name");
+            break;
+          case "docno":
+            if (!v) { err("Required"); break; }
+            { const e = docNoError(v); if (e) err(e); }
+            break;
+          case "date": {
+            if (!t) { err("Required"); break; }
+            const d = date(t);
+            if (!d) { err(`"${t}" is not a valid date. Use dd-mmm-yyyy, e.g. 05-Nov-2026`); break; }
+            v = d.disp; fixed(`Date format fixed from "${t}"`);
+            if (ctx.pEndN && d.n > ctx.pEndN) err(`Date is after ${ctx.period}, the return period`);
+            break; }
+          case "amt": case "amt0": case "qty": {
+            if (!t) {
+              if (col.kind === "amt0" && opt.zero && opt.zero[col.k]) { v = "0"; mark(r, c, 1, "Blank filled with 0 (your choice)"); }
+              else if (col.need) { err("Required: this cell is blank"); break; }
+              else break;
+            }
+            const n = num(v);
+            if (Number.isNaN(n)) { err(`"${t}" is not a number`); break; }
+            v = fmtNum(n); if (t !== "" && v !== t) fixed("Number cleaned (commas/₹ removed)");
+            if (n < 0) { if (ds.type === "hsn") warn("Negative amount"); else err("Cannot be negative"); }
+            if (nums) nums[r * NC + c] = n;
+            break; }
+          case "rate": {
+            if (!t) { err("Required"); break; }
+            const n = num(t.replace("%", ""));
+            if (Number.isNaN(n) || n == null) { err(`"${t}" is not a number`); break; }
+            const n2 = n > 0 && n < 1 && RATES.includes(r2(n * 100)) ? r2(n * 100) : n;
+            v = fmtNum(n2); if (v !== t) fixed();
+            if (!RATES.includes(n2)) err(`${v}% is not a GST rate (${RATES.join(", ")})`);
+            if (nums) nums[r * NC + c] = n2;
+            break; }
+          case "pos": {
+            if (!t) {
+              const g = out[ix.ctin];
+              if (g && !gstinError(g)) { v = posDisp(g.slice(0, 2)); mark(r, c, 1, "Filled from the recipient GSTIN"); }
+              else err("Blank, and the GSTIN is not valid to fill it from");
+              break;
+            }
+            const p = posCode(t);
+            if (!p) { err(`"${t}" is not a state. Use the format 07-Delhi`); break; }
+            v = posDisp(p); fixed("Written as code-state");
+            break; }
+          case "yn": {
+            if (!t) { v = opt.rc || "N"; mark(r, c, 1, `Blank filled with ${v} (your choice)`); break; }
+            const n = norm(t);
+            v = /^(y|yes|true|1)$/.test(n) ? "Y" : /^(n|no|false|0)$/.test(n) ? "N" : null;
+            if (!v) { v = t; err("Use Y (yes) or N (no)"); } else fixed();
+            break; }
+          case "diff": {
+            if (!t) { v = opt.diff || ""; if (v) mark(r, c, 1, "Filled with 65 (your choice)"); break; }
+            const n = num(t.replace("%", ""));
+            if (n === 65 || n === 0.65) { v = "65"; fixed(); }
+            else if (n === 100) { v = ""; mark(r, c, 1, "100% is the normal rate: left blank"); }
+            else err("Only blank or 65 is allowed");
+            break; }
+          case "ityp": {
+            if (!t) { v = opt.ityp || ITYPES[0][0]; mark(r, c, 1, `Blank filled with "${v}" (your choice)`); break; }
+            const l = itype(t); if (!l) { err("Choose: " + ITYPES.map(x => x[0]).join(" / ")); break; }
+            v = l; fixed();
+            break; }
+          case "ntty": {
+            if (!t) { err("Required: C for credit note, D for debit note"); break; }
+            const n = norm(t);
+            v = /^(c|cn|cr|credit|creditnote)$/.test(n) ? "C" : /^(d|dn|dr|debit|debitnote)$/.test(n) ? "D" : null;
+            if (!v) { v = t; err("Use C (credit note) or D (debit note)"); } else fixed();
+            break; }
+          case "hsn": {
+            if (!t) { err("Required"); break; }
+            v = t.replace(/[\s.]/g, "");
+            if (!/^\d+$/.test(v)) { err("HSN/SAC can only have digits"); break; }
+            let pad = false;
+            if (M && (v.length === 7 || v.length === 5 || v.length === 3) && M["0" + v]) { v = "0" + v; pad = true; }
+            fixed(pad ? "Leading zero restored (Excel drops it)" : "Spaces or dots removed");
+            if (![4, 6, 8].includes(v.length)) { err(`HSN must be 4, 6 or 8 digits (this has ${v.length})`); break; }
+            if (v.length < ctx.minHsn) { err(`Your turnover needs at least ${ctx.minHsn} digits`); break; }
+            if (M && !M[v]) err("Not in the GST HSN/SAC list. Open the cell to see suggested codes");
+            break; }
+          case "desc": {
+            v = t.replace(/\s+/g, " ");
+            const code = out[ix.hsn];
+            if (!v && code && M && M[code]) { v = M[code]; mark(r, c, 1, "Filled from the HSN/SAC list"); }
+            break; }
+          case "uqc": {
+            const code = out[ix.hsn];
+            if (code && code.startsWith("99")) { v = "NA"; if (t !== "NA") mark(r, c, 1, "Services (SAC 99…) always use NA"); break; }
+            if (!t) { err("Required"); break; }
+            const u = UQ[norm(t)] || UQ[norm(t.split("-")[0])];
+            if (!u) { err(`"${t}" is not a GST unit (UQC)`); break; }
+            v = u; fixed("Written as the official UQC");
+            break; }
+        }
+        out[c] = v;
+      }
+      // quantity for services is always 0
+      if (ds.type === "hsn") {
+        const code = out[ix.hsn], qc = ix.qty;
+        if (code && code.startsWith("99") && out[qc] !== "0") { const k = r * NC + qc; flags[k] = 1; msgs.set(k, "Services (SAC 99…) report quantity 0"); out[qc] = "0"; nums[k] = 0; }
+      }
+      cells[r] = out;
+
+      /* row-level checks */
+      if (ds.type === "hsn") {
+        const g = k => nums[r * NC + ix[k]];
+        const tx = g("tx"), tax = g("ia") + g("ca") + g("sa"), rt = g("rt");
+        const ok = k => flags[r * NC + ix[k]] < 3 && out[ix[k]] !== "";
+        if (ok("tx") && ok("ia") && ok("ca") && ok("sa") && ok("rt")) {
+          if (tx > 0) {
+            const eff = tax / tx * 100;
+            if (eff < rt - 0.5 - 1e-9 || eff > rt + 0.005) mark(r, ix.rt, 3, `Tax works out to ${eff.toFixed(2)}% of taxable value. For ${out[ix.rt]}% it must be between ${r2(Math.max(0, rt - 0.5))}% and ${out[ix.rt]}%`);
+          } else if (tax !== 0) mark(r, ix.tx, 3, "Taxable value is 0 but tax is not");
+          if (Math.abs(g("ca") - g("sa")) > 1) mark(r, ix.sa, 3, "Central tax and State/UT tax must be equal");
+          else if (Math.abs(g("ca") - g("sa")) > 0.01) mark(r, ix.sa, 2, "Central and State/UT tax differ slightly");
+          if (ok("tv") && g("tv") + 1 < tx) mark(r, ix.tv, 2, "Total value is less than taxable value");
+        }
+        if (out[ix.hsn] && out[ix.uqc] && out[ix.rt]) {
+          const k = out[ix.hsn] + "|" + out[ix.uqc] + "|" + out[ix.rt], p = hsnSeen.get(k);
+          if (p != null) mark(r, ix.hsn, 2, `Same HSN, unit and rate as line ${ds.lines[p]}: both rows are added together in the JSON`); else hsnSeen.set(k, r);
+        }
+      } else {
+        const no = out[ix.no];
+        if (no && flags[r * NC + ix.no] < 3) {
+          const key = no.toUpperCase(), p = docs.get(key);
+          const n = k => { const x = num(out[ix[k]]); return x == null || Number.isNaN(x) ? 0 : x; };
+          const add = n("tx") * (1 + (out[ix.ityp] === "SEZ supplies without payment" ? 0 : n("rt") * (out[ix.diff] === "65" ? 0.65 : 1) / 100)) + n("cs");
+          if (!p) docs.set(key, {r, ctin: out[ix.ctin], dt: out[ix.dt], val: out[ix.val], sum: add, nt: out[ix.nt]});
+          else {
+            const L = ds.lines[p.r];
+            if (p.ctin !== out[ix.ctin]) mark(r, ix.no, 3, `Number already used for GSTIN ${p.ctin} (line ${L})`);
+            else {
+              if (p.dt !== out[ix.dt]) mark(r, ix.dt, 3, `Same number has date ${p.dt} on line ${L}`);
+              if (p.val !== out[ix.val]) mark(r, ix.val, 3, `Same number has value ${p.val} on line ${L}`);
+              if (ds.type === "cdnr" && p.nt !== out[ix.nt]) mark(r, ix.nt, 3, `Same note is type ${p.nt} on line ${L}`);
+              p.sum += add;
+            }
+          }
+        }
+      }
+    }
+    if (ds.type !== "hsn") for (const p of docs.values()) {
+      const v = num(p.val);
+      if (v != null && !Number.isNaN(v) && Math.abs(v - p.sum) > 1) mark(p.r, ix.val, 2, `Taxable + tax + cess = ${r2(p.sum)}, differs by ${r2(v - p.sum)} (fine if round-off or other charges)`);
+    }
+    let err = 0, warn = 0, fix = 0;
+    const errRows = [], fixRows = [];
+    for (let r = 0; r < R; r++) {
+      let e = 0, f = 0;
+      for (let c = 0; c < NC; c++) { const x = flags[r * NC + c]; if (x === 3) { e = 1; err++; } else if (x === 2) warn++; else if (x === 1) { f = 1; fix++; } }
+      if (e) errRows.push(r); if (f) fixRows.push(r);
+    }
+    const kinds = ds.type === "cdnr" ? new Set(cells.map(x => x[ix.nt]).filter(x => x === "C" || x === "D")) : null;
+    const sub = kinds ? (kinds.size === 2 ? "CN + DN" : kinds.has("D") ? "DN" : kinds.size ? "CN" : "") : "";
+    return {cells, flags, msgs, NC, errCells: err, warnCells: warn, fixCells: fix, errRows, fixRows, blanks, docCount: ds.type === "hsn" ? R : docs.size, sub};
+  }
+
+  /* ---------- JSON ---------- */
+  function toJSON(list, ctx) {
+    const json = {gstin: ctx.sup, fp: ctx.fp, version: "GST3.2.2", hash: "hash"};
+    const tot = {};
+    const T = k => (tot[k] ||= {docs: 0, tx: 0, ia: 0, ca: 0, sa: 0, cs: 0});
+    const B = new Map(), N = new Map(), H = {b2b: new Map(), b2c: new Map()};
+    for (const {ds, res} of list) {
+      const ix = TYPES[ds.type].ix;
+      for (const row of res.cells) {
+        const g = k => row[ix[k]], n = k => num(row[ix[k]]) || 0;
+        if (ds.type === "hsn") {
+          const code = g("hsn"), u = g("uqc"), uc = u === "NA" ? "NA" : u.split("-")[0], rt = n("rt");
+          const m = H[ds.hsnTab === "b2c" ? "b2c" : "b2b"], key = code + "|" + uc + "|" + rt;
+          let e = m.get(key);
+          if (!e) { e = {hsn_sc: code, desc: (M && M[code]) || g("desc"), user: g("desc"), uqc: uc, qty: 0, rt, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0}; m.set(key, e); }
+          e.qty += n("qty"); e.txval += n("tx"); e.iamt += n("ia"); e.camt += n("ca"); e.samt += n("sa"); e.csamt += n("cs");
+          const t = T("hsn_" + (ds.hsnTab === "b2c" ? "b2c" : "b2b")); t.docs++; t.tx += n("tx"); t.ia += n("ia"); t.ca += n("ca"); t.sa += n("sa"); t.cs += n("cs");
+          continue;
+        }
+        const note = ds.type === "cdnr", bucket = note ? N : B;
+        const ctin = g("ctin"), no = g("no"), key = ctin + "|" + no.toUpperCase();
+        const ity = itypeCode(g("ityp")), pos = g("pos").slice(0, 2);
+        const inter = pos !== ctx.supState || ["SEWP", "SEWOP", "CBW"].includes(ity);
+        const diff = g("diff") === "65" ? 0.65 : 1, rt = n("rt"), tx = n("tx"), cs = n("cs");
+        const tax = ity === "SEWOP" ? 0 : r2(tx * rt / 100 * diff);
+        let d = bucket.get(key);
+        const dj = (date(g("dt")) || {json: g("dt")}).json;
+        if (!d) {
+          d = note ? {ntty: g("nt"), nt_num: no, nt_dt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity}
+                   : {inum: no, idt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity};
+          if (diff !== 1) d.diff_percent = 0.65;
+          if (!note && g("etin")) d.etin = g("etin");
+          d._ctin = ctin; d._it = {}; d._inter = inter; bucket.set(key, d);
+          T(note ? "cdnr_" + g("nt") : "b2b").docs++;
+        }
+        const it = (d._it[rt] ||= {txval: 0, rt, iamt: 0, camt: 0, samt: 0, csamt: 0});
+        it.txval += tx; it.csamt += cs;
+        if (inter) it.iamt += tax; else { it.camt += r2(tax / 2); it.samt += r2(tax / 2); }
+        const t = T(note ? "cdnr_" + g("nt") : "b2b"); t.tx += tx; t.cs += cs;
+        if (inter) t.ia += tax; else { t.ca += r2(tax / 2); t.sa += r2(tax / 2); }
+      }
+    }
+    const items = d => Object.values(d._it).map(x => {
+      const det = {txval: r2(x.txval), rt: x.rt};
+      if (d._inter) det.iamt = r2(x.iamt); else { det.camt = r2(x.camt); det.samt = r2(x.samt); }
+      det.csamt = r2(x.csamt);
+      return {num: Math.round(x.rt * 100) + 1, itm_det: det};
+    });
+    const group = (m, key) => {
+      const g = new Map();
+      for (const d of m.values()) { if (!g.has(d._ctin)) g.set(d._ctin, []); const {_ctin, _it, _inter, ...o} = d; o.val = r2(o.val); o.itms = items(d); g.get(d._ctin).push(o); }
+      return [...g].map(([ctin, arr]) => ({ctin, [key]: arr}));
+    };
+    if (B.size) json.b2b = group(B, "inv");
+    if (N.size) json.cdnr = group(N, "nt");
+    const hl = m => [...m.values()].map((e, i) => {
+      const o = {hsn_sc: e.hsn_sc, num: i + 1, desc: e.desc};
+      if (e.user && e.user !== e.desc) o.user_desc = e.user;
+      Object.assign(o, {uqc: e.uqc, qty: r2(e.qty), rt: e.rt, txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt), csamt: r2(e.csamt)});
+      return o;
+    });
+    if (H.b2b.size || H.b2c.size) { json.hsn = {hsn_b2b: hl(H.b2b)}; if (H.b2c.size) json.hsn.hsn_b2c = hl(H.b2c); }
+    for (const k in tot) for (const m of ["tx", "ia", "ca", "sa", "cs"]) tot[k][m] = r2(tot[k][m]);
+    return {json, tot};
+  }
+
+  function toCSV(ds, res) {
+    const q = s => /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const lines = [TYPES[ds.type].cols.map(c => q(c.h)).join(",")];
+    for (const row of res.cells) lines.push(row.map(x => q(x == null ? "" : String(x))).join(","));
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  return {STATES, RATES, ITYPES, UQCS, TYPES, norm, num, date, gstinError, posCode, posDisp, parseCSV, findHeader, matchHeaders, detect, build, toJSON, toCSV, setMaster, hasMaster, hsnSuggest, heading, master: () => M};
+})();
+if (typeof module !== "undefined") module.exports = ENG;
+
+const SAMPLE_GSTIN = "07AAKCB5512M1ZH";
+const SAMPLES = {
+"B2B November.csv": `GSTIN/UIN of Recipient,Receiver Name,Invoice Number,Invoice date,Invoice Value,Place Of Supply,Reverse Charge,Applicable % of Tax Rate,Invoice Type,E-Commerce GSTIN,Rate,Taxable Value,Cess Amount
+07AGHPK3318C1ZT,,BE/2026-2027/388,01-Nov-26,29934,07-Delhi,N,,Regular B2B,,18,25368,0
+07AGHPK3318C1ZT,,BE/2026-2027/390,02-Nov-26,296546,07-Delhi,N,,Regular B2B,,18,251310.5,0
+06AAQFS2290N1ZJ,,BE/2026-2027/389,02-Nov-26,35589,,N,,Regular B2B,,18,30160,0
+09AACCV7731P1ZM,,BE/2026-2027/393,02-Nov-26,252147,09-Uttar Pradesh,,,Regular B2B,,18,213684,0
+07AADFR6625K1ZY,,BE/2026-2027/392,2026-11-02,28262,07-Delhi,N,,,,18,23951.2,0
+06AAHCM4410D1ZY,,BE/2026-2027/399,04-Nov-26,163931,06-Haryana,N,,Regular B2B,,18,138924.28,0
+07AGHPK3318C1ZT,,BE/2026-2027/405,12-Nov-26,33075,07-Delhi,N,,Regular B2B,,18,28030,
+07AGHPK3318C1ZT,,BE/2026-2027/406,31-Nov-26,112053,07-Delhi,N,,Regular B2B,,18,94960,0`,
+"CNDN November.csv": `GSTIN/UIN of Recipient,Receiver Name,Note Number,Note Date,Note Type,Place Of Supply,Reverse Charge,Note Supply Type,Note Value,Applicable % of Tax Rate,Rate,Taxable Value,Cess Amount
+07AGHPK3318C1ZT,,BE/CRN/020,05-Nov-26,C,07-Delhi,N,Regular B2B,52121,,18,44170,0
+09AACCV7731P1ZM,,BE/CRN/021,29-Nov-26,Debit Note,09-Uttar Pradesh,N,Regular B2B,216054,,18,183096.72,0`,
+"HSN November.csv": `HSN,Description,UQC,Total Quantity,Total Value,Taxabel Value,Integrated Tax Amount,Central Tax Amount,State/UT Tax Amount,Cess Amount,Rate
+73211190,Gas Cock,KGS-KILOGRAMS,525.35,512668.05,434464.45,0,39101.8,39101.8,0,18
+73211190,L.P.G Stove Part,PCS-PIECES,48402,4580684.27,3881935.76,299121.85,199813.33,199813.33,0,18
+73211191,Burner,PCS,1200,94400,80000,14400,0,0,0,18
+84818030,Valve,NOS,300,59000,50000,0,4000,4000,0,18
+73219000,,PCS-PIECES,150,17700,15000,2700,0,0,0,18
+998719,Repair services,PCS,4,11800,10000,1800,0,0,0,18`
+};
+if (typeof module !== "undefined") module.exports = {SAMPLES, SAMPLE_GSTIN};
+
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const cnt = n => Number(n).toLocaleString("en-IN");
+const store = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
+const T = ENG.TYPES, TYPE_NAMES = {b2b: "B2B", cdnr: "CN / DN", hsn: "HSN"};
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+let D = [], seq = 0, act = null, sample = false, DL, out = null, sel = -1;
+if (window.claude && window.claude.use) window.claude.use("downloads").then(d => DL = d, () => DL = null);
+
+/* ---------- Step 1 ---------- */
+const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+$("#month").innerHTML = MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}">${m}</option>`).join("");
+{ const ys = []; for (let y = now.getFullYear() + 1; y >= now.getFullYear() - 3; y--) ys.push(`<option>${y}</option>`); $("#year").innerHTML = ys.join(""); }
+const sv = {g: store.get("gst.gstin"), fp: store.get("gst.fp"), t: store.get("gst.turn")};
+$("#month").value = sv.fp ? sv.fp.slice(0, 2) : String(prev.getMonth() + 1).padStart(2, "0");
+$("#year").value = sv.fp ? sv.fp.slice(2) : String(prev.getFullYear());
+if (sv.t) $("#turn").value = sv.t;
+function ctx() {
+  const sup = $("#gstin").value.toUpperCase().trim(), m = +$("#month").value, y = +$("#year").value;
+  return {sup, supState: sup.slice(0, 2), fp: $("#month").value + y, pEndN: y * 10000 + m * 100 + new Date(y, m, 0).getDate(), period: MONTHS[m - 1] + " " + y, minHsn: +$("#turn").value, ok: !!sup && !ENG.gstinError(sup)};
+}
+function gHint() {
+  const g = $("#gstin").value.toUpperCase().trim(), h = $("#gHint"), e = g ? ENG.gstinError(g) : "Needed to split CGST/SGST and IGST";
+  h.textContent = g && !e ? "Valid · " + ENG.STATES[g.slice(0, 2)] : e; h.className = "hint " + (g ? (e ? "bad" : "ok") : "");
+  $("#s1").className = g && !e ? "done" : ""; $("#s1").textContent = g && !e ? "Step 1 ✓" : "Step 1";
+}
+let tm;
+$("#gstin").addEventListener("input", () => { gHint(); if (!sample) store.set("gst.gstin", $("#gstin").value.toUpperCase().trim()); clearTimeout(tm); tm = setTimeout(rebuildAll, 250); });
+["#month", "#year", "#turn"].forEach(s => $(s).addEventListener("change", () => { if (!sample) { store.set("gst.fp", $("#month").value + $("#year").value); store.set("gst.turn", $("#turn").value); } rebuildAll(); }));
+
+/* ---------- HSN master (loads after the page shows) ---------- */
+let masterState = "loading";
+{ const s = document.createElement("script"); s.src = "hsn-master.js";
+  s.onload = () => { if (window.HSN_MASTER) { ENG.setMaster(window.HSN_MASTER); masterState = "ok"; } else masterState = "fail"; rebuildAll(); };
+  s.onerror = () => { masterState = "fail"; rebuildAll(); };
+  document.body.appendChild(s); }
+
+/* ---------- Step 2: reading files ---------- */
+let xlsxP;
+const loadXLSX = () => xlsxP ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsxP = null; no(new Error("Excel reader could not load. Save the sheet as CSV and upload that.")); }; document.head.appendChild(s); });
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function sheetRows(X, ws) {
+  if (!ws["!ref"]) return [];
+  const rg = X.utils.decode_range(ws["!ref"]), rows = [], cl = [];
+  for (let c = rg.s.c; c <= rg.e.c; c++) cl.push(X.utils.encode_col(c));
+  for (let r = rg.s.r; r <= rg.e.r; r++) {
+    const row = []; let any = false;
+    for (let i = 0; i < cl.length; i++) {
+      const cell = ws[cl[i] + (r + 1)]; let v = "";
+      if (cell) {
+        if (cell.t === "n" && cell.z && X.SSF.is_date(cell.z)) { const p = X.SSF.parse_date_code(cell.v); v = p ? `${String(p.d).padStart(2, "0")}-${MON[p.m - 1]}-${p.y}` : String(cell.v); }
+        else if (cell.t === "d") { const d = cell.v; v = `${String(d.getDate()).padStart(2, "0")}-${MON[d.getMonth()]}-${d.getFullYear()}`; }
+        else if (cell.t === "n") v = String(cell.v);
+        else v = cell.w != null && cell.t !== "s" ? cell.w : String(cell.v == null ? "" : cell.v);
+        if (v !== "") any = true;
+      }
+      row.push(v);
+    }
+    rows.push(any ? row : []);
+  }
+  return rows;
+}
+function addTable(name, all) {
+  const h = ENG.findHeader(all);
+  if (h < 0) return false;
+  const headers = all[h].map(x => String(x).trim()), det = ENG.detect(headers);
+  const rows = [], lines = [];
+  for (let i = h + 1; i < all.length; i++) { const r = all[i]; if (r.length && r.some(x => String(x).trim() !== "")) { rows.push(r); lines.push(i + 1); } }
+  const ds = {id: ++seq, name, headers, rows, lines, type: det.type, why: det.why, ov: new Map(), view: "all", hsnTab: /b2c(?![a-z])/i.test(name) ? "b2c" : "b2b",
+    opt: {name: "", rc: "N", diff: "", ityp: "Regular B2B", etin: "", zero: {}}, nameMode: "blank", etinMode: "blank"};
+  remap(ds); D.push(ds); if (!act) act = ds.id;
+  return true;
+}
+function remap(ds) { if (ds.type) { const m = ENG.matchHeaders(ds.headers, ds.type); ds.map = m.map; ds.how = m.how; } else { ds.map = {}; ds.how = {}; } }
+async function takeFiles(list) {
+  if (!list.length) return;
+  if (sample) clearSample(false);
+  const t0 = performance.now(); let n = 0;
+  for (const f of list) {
+    try {
+      if (/\.xlsx?$/i.test(f.name)) {
+        toast("Reading " + f.name + "…");
+        const X = await loadXLSX(), wb = X.read(await f.arrayBuffer(), {type: "array"});
+        let any = false;
+        for (const sn of wb.SheetNames) if (addTable(wb.SheetNames.length > 1 ? `${f.name} › ${sn}` : f.name, sheetRows(X, wb.Sheets[sn]))) { any = true; n++; }
+        if (!any) bad(f.name, "No sheet has a header row with GST column names.");
+      } else {
+        if (addTable(f.name, ENG.parseCSV(await f.text()))) n++; else bad(f.name, "No header row with GST column names (like HSN, Note Number or Invoice Number) in the first 15 rows.");
+      }
+    } catch (e) { bad(f.name, e.message || "Could not read this file."); }
+  }
+  const last = D[D.length - 1]; if (last) act = last.id;
+  rebuildAll();
+  if (n) toast(`${n} table${n > 1 ? "s" : ""} checked in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+}
+const fails = [];
+function bad(name, msg) { fails.push({name, msg}); }
+$("#pick").addEventListener("change", e => { takeFiles([...e.target.files]); e.target.value = ""; });
+{ const d = $("#drop");
+  ["dragenter", "dragover"].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.remove("over"); }));
+  d.addEventListener("drop", e => takeFiles([...(e.dataTransfer?.files || [])])); }
+function clearSample(full) {
+  sample = false; D = []; act = null; fails.length = 0; $("#sample").hidden = true;
+  $("#gstin").value = sv.g || ""; gHint();
+  if (full) rebuildAll();
+}
+$("#clearSample").addEventListener("click", () => clearSample(true));
+
+function renderCards() {
+  $("#cards").innerHTML = fails.map((f, i) => `<article class="card"><div class="hd"><span class="nm">${esc(f.name)}</span><button class="x" type="button" data-rmf="${i}" aria-label="Remove">×</button></div><div class="bd"><span><span class="tag bad">Not read</span> ${esc(f.msg)}</span></div></article>`).join("") +
+  D.map(ds => {
+    const cols = ds.type ? T[ds.type].cols : [];
+    const miss = cols.filter(c => c.req && ds.map[c.k] == null), guess = cols.filter(c => ds.how[c.k] === "guess");
+    const label = ds.type ? (ds.type === "cdnr" && ds.res && ds.res.sub ? ds.res.sub : TYPE_NAMES[ds.type]) : "Unknown";
+    const opts = `<option value="">Choose type…</option>` + Object.keys(T).map(k => `<option value="${k}"${k === ds.type ? " selected" : ""}>${TYPE_NAMES[k]} · ${T[k].label}</option>`).join("");
+    const hopts = i => `<option value="${i}">${esc(ds.headers[i] || "Column " + (i + 1))}</option>`;
+    const rowsT = cols.map(c => {
+      const i = ds.map[c.k], st = i == null ? (c.req ? `<span class="st miss">Missing</span>` : `<span class="st add">Will be added</span>`) : ds.how[c.k] === "guess" ? `<span class="st guess">Best guess</span>` : `<span class="st">✓</span>`;
+      const sel = `<select data-map="${ds.id}" data-k="${c.k}" aria-label="Your column for ${esc(c.h)}"><option value="">${c.req ? "— not in file —" : "— add empty column —"}</option>${ds.headers.map((h, j) => hopts(j)).join("").replace(`value="${i}"`, `value="${i}" selected`)}</select>`;
+      return `<tr><td>${esc(c.h)}${c.req ? " *" : ""}</td><td>${sel}</td><td>${st}</td></tr>`;
+    }).join("");
+    return `<article class="card"><div class="hd"><span class="nm">${esc(ds.name)}</span><button class="x" type="button" data-rm="${ds.id}" aria-label="Remove ${esc(ds.name)}">×</button></div>
+    <div class="bd"><div class="row"><span class="tag${ds.type ? "" : " bad"}">${esc(label)}</span><span class="mute">${cnt(ds.rows.length)} rows · ${ds.type ? esc(ds.why) : "pick the type"}</span></div>
+    <div class="row"><select data-type="${ds.id}" aria-label="Data type">${opts}</select>${ds.type === "hsn" ? `<select data-tab="${ds.id}" aria-label="HSN table"><option value="b2b"${ds.hsnTab === "b2b" ? " selected" : ""}>HSN for B2B supplies</option><option value="b2c"${ds.hsnTab === "b2c" ? " selected" : ""}>HSN for B2C supplies</option></select>` : ""}</div>
+    ${ds.type ? `<details class="maps"${miss.length || guess.length ? " open" : ""}><summary>${miss.length ? `${miss.length} required column${miss.length > 1 ? "s" : ""} missing — pick from your columns` : guess.length ? `${guess.length} column name${guess.length > 1 ? "s" : ""} guessed — please check` : "All column names matched"}</summary>
+    <table class="mt">${rowsT}</table></details>` : ""}</div></article>`;
+  }).join("");
+  const done = D.length && D.every(d => d.type && T[d.type].cols.every(c => !c.req || d.map[c.k] != null));
+  $("#s2").className = done ? "done" : ""; $("#s2").textContent = done ? "Step 2 ✓" : "Step 2";
+}
+$("#cards").addEventListener("click", e => {
+  const b = e.target.closest("[data-rm],[data-rmf]"); if (!b) return;
+  if (b.dataset.rmf != null) fails.splice(+b.dataset.rmf, 1);
+  else { D = D.filter(d => d.id !== +b.dataset.rm); if (act === +b.dataset.rm) act = D[0] ? D[0].id : null; }
+  rebuildAll();
+});
+$("#cards").addEventListener("change", e => {
+  const t = e.target, ds = D.find(d => d.id === +(t.dataset.type || t.dataset.tab || t.dataset.map)); if (!ds) return;
+  if (t.dataset.type) { ds.type = t.value || null; ds.why = "chosen by you"; ds.ov = new Map(); remap(ds); }
+  else if (t.dataset.tab) ds.hsnTab = t.value;
+  else { const k = t.dataset.k; if (t.value === "") delete ds.map[k]; else { for (const x in ds.map) if (ds.map[x] === +t.value) { delete ds.map[x]; delete ds.how[x]; } ds.map[k] = +t.value; } ds.how[k] = "exact"; }
+  act = ds.id; rebuildAll();
+});
+
+/* ---------- build everything ---------- */
+function ready(ds) { return ds.type && T[ds.type].cols.every(c => !c.req || ds.map[c.k] != null); }
+function rebuildAll() {
+  const c = ctx();
+  for (const ds of D) ds.res = ready(ds) ? ENG.build(ds, c) : null;
+  renderCards(); renderTabs(); renderPanel(); renderOut();
+}
+function rebuildOne(ds) { ds.res = ENG.build(ds, ctx()); renderCards(); renderTabs(); renderPanel(true); renderOut(); }
+
+/* ---------- Step 3: tabs, choices, grid ---------- */
+function renderTabs() {
+  $("#tabs").innerHTML = D.map(ds => { const e = ds.res ? ds.res.errCells : -1;
+    return `<button type="button" role="tab" aria-selected="${ds.id === act}" data-tab="${ds.id}">${esc(ds.name.length > 34 ? ds.name.slice(0, 32) + "…" : ds.name)} <span class="n${e === 0 ? " ok" : ""}">${e < 0 ? "columns" : e ? cnt(e) : "✓"}</span></button>`; }).join("");
+}
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { act = +b.dataset.tab; renderTabs(); renderPanel(); } });
+const cur = () => D.find(d => d.id === act);
+
+function choicesHTML(ds) {
+  const R = ds.res, ix = T[ds.type].ix, b = k => R.blanks[ix[k]] || 0, out = [];
+  const miss = k => ds.map[k] == null ? "column not in file" : `${cnt(b(k))} blank`;
+  const has = k => ix[k] != null && b(k) > 0;
+  if (has("name")) out.push(`<label>Receiver Name · ${miss("name")}<select class="f" data-opt="nameMode"><option value="blank">Leave blank</option><option value="fill"${ds.nameMode === "fill" ? " selected" : ""}>Fill with a name</option></select>${ds.nameMode === "fill" ? `<input class="f" data-opt="name" value="${esc(ds.opt.name)}" placeholder="Name to fill">` : ""}</label>`);
+  if (has("pos")) out.push(`<label>Place Of Supply · ${miss("pos")}<span class="mute" style="font-weight:500">Filled from each GSTIN, like 07-Delhi</span></label>`);
+  if (has("rc")) out.push(`<label>Reverse Charge · ${miss("rc")}<select class="f" data-opt="rc"><option value="N">N — No</option><option value="Y"${ds.opt.rc === "Y" ? " selected" : ""}>Y — Yes</option></select></label>`);
+  if (has("diff")) out.push(`<label>Applicable % of Tax Rate · ${miss("diff")}<select class="f" data-opt="diff"><option value="">Leave blank (normal rate)</option><option value="65"${ds.opt.diff === "65" ? " selected" : ""}>Fill 65</option></select></label>`);
+  if (has("ityp")) out.push(`<label>${esc(T[ds.type].cols[ix.ityp].h)} · ${miss("ityp")}<select class="f" data-opt="ityp">${ENG.ITYPES.map(([l]) => `<option${ds.opt.ityp === l ? " selected" : ""}>${l}</option>`).join("")}</select></label>`);
+  if (has("etin")) out.push(`<label>E-Commerce GSTIN · ${miss("etin")}<select class="f" data-opt="etinMode"><option value="blank">Leave blank</option><option value="fill"${ds.etinMode === "fill" ? " selected" : ""}>Fill with a GSTIN</option></select>${ds.etinMode === "fill" ? `<input class="f" data-opt="etin" value="${esc(ds.opt.etin)}" placeholder="E-commerce GSTIN" maxlength="15">` : ""}</label>`);
+  if (has("desc")) out.push(`<label>Description · ${miss("desc")}<span class="mute" style="font-weight:500">Filled from the HSN/SAC list</span></label>`);
+  for (const c of T[ds.type].cols) if (c.kind === "amt0" && has(c.k)) out.push(`<label>${esc(c.h)} · ${cnt(b(c.k))} blank<select class="f" data-zero="${c.k}"><option value="">Show as problem (I'll fill)</option><option value="1"${ds.opt.zero[c.k] ? " selected" : ""}>Fill with 0</option></select></label>`);
+  return out.length ? `<div class="blanks"><h3>Blank cells — what should we do?</h3><div class="bl">${out.join("")}</div></div>` : "";
+}
+
+const ROWH = 38;
+let raf = 0;
+function viewRows(ds) { const R = ds.res; return ds.view === "err" ? R.errRows : ds.view === "fix" ? R.fixRows : null; }
+function renderPanel(keep) {
+  const ds = cur(), P = $("#panel");
+  if (!ds) { P.innerHTML = `<div class="empty">Upload a file in Step 2 to see it here.</div>`; $("#s3").className = ""; return; }
+  if (!ds.res) { P.innerHTML = `<div class="empty">${ds.type ? "Choose the missing required columns on this file's card in Step 2." : "Choose whether this file is B2B, CN / DN or HSN in Step 2."}</div>`; return; }
+  const R = ds.res, gw = $("#gw"), st = keep && gw ? [gw.scrollTop, gw.scrollLeft] : [0, 0];
+  const cols = T[ds.type].cols, tpl = "64px " + cols.map(c => c.w + "px").join(" ");
+  const errN = R.errRows.length;
+  P.innerHTML = `<div class="kpis"><div class="kpi"><span>Rows</span><strong>${cnt(ds.rows.length)}</strong></div><div class="kpi${R.errCells ? " e" : " k"}"><span>Problems to fix</span><strong>${cnt(R.errCells)}</strong></div><div class="kpi"><span>Notes to review</span><strong>${cnt(R.warnCells)}</strong></div><div class="kpi k"><span>Auto-fixed cells</span><strong>${cnt(R.fixCells)}</strong></div></div>
+  ${choicesHTML(ds)}
+  ${ds.type === "hsn" && masterState !== "ok" ? `<div class="blanks">${masterState === "loading" ? "Loading the HSN/SAC list (22,614 codes)…" : "The HSN/SAC list could not load, so HSN codes are not checked against it. Keep hsn-master.js next to this page."}</div>` : ""}
+  <div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-view="all" aria-pressed="${ds.view === "all"}">All rows (${cnt(ds.rows.length)})</button><button type="button" data-view="err" aria-pressed="${ds.view === "err"}">Rows to fix (${cnt(errN)})</button><button type="button" data-view="fix" aria-pressed="${ds.view === "fix"}">Auto-fixed (${cnt(R.fixRows.length)})</button></div>
+  <div class="legend"><span class="le">Problem — tap to fix</span><span class="lw">Note</span><span class="lf">Auto-fixed</span></div>
+  ${errN ? `<button class="btn sm pri" type="button" id="firstErr">Fix first problem</button>` : ""}</div>
+  <div class="gw" id="gw" role="grid" aria-label="${esc(ds.name)}"><div class="gh" style="grid-template-columns:${tpl}"><div>Line</div>${cols.map(c => `<div class="${c.req ? "req" : ""}">${esc(c.h)}</div>`).join("")}</div><div class="gb" id="gb"></div></div>
+  ${errN ? `<details class="plist"${errN <= 200 ? " open" : ""}><summary>List of problems (${cnt(R.errCells)})</summary><ol id="plist"></ol></details>` : ""}
+  <div class="dls"><button class="btn sm" type="button" id="csvOne">Download corrected ${esc(TYPE_NAMES[ds.type])} file (CSV)</button></div>`;
+  ds._tpl = tpl;
+  const g = $("#gw"); g.scrollTop = st[0]; g.scrollLeft = st[1];
+  g.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); });
+  paint();
+  if (errN) {
+    const items = []; outer: for (const r of R.errRows) for (let c = 0; c < R.NC; c++) { const k = r * R.NC + c; if (R.flags[k] === 3) { items.push(`<li data-r="${r}" data-c="${c}"><b>Line ${ds.lines[r]}</b><span>${esc(cols[c].h)}</span><span>${esc((R.msgs.get(k) || "").split("\n")[0])}</span></li>`); if (items.length >= 300) break outer; } }
+    $("#plist").innerHTML = items.join("") + (R.errCells > 300 ? `<li><span></span><span class="mute">First 300 shown</span></li>` : "");
+  }
+  $("#s3").className = D.every(d => d.res && !d.res.errCells) ? "done" : "";
+}
+function paint() {
+  const ds = cur(), g = $("#gw"), gb = $("#gb"); if (!ds || !ds.res || !g) return;
+  const R = ds.res, v = viewRows(ds), n = v ? v.length : R.cells.length, NC = R.NC;
+  gb.style.height = Math.max(n * ROWH, 60) + "px";
+  g.style.height = Math.min(Math.round(innerHeight * 0.62), 560, Math.max(n, 2) * ROWH + 52) + "px";
+  if (!n) { gb.innerHTML = `<div class="empty" style="position:sticky;left:0;width:min(100%,90vw)">${ds.view === "err" ? "Nothing to fix here." : "No rows."}</div>`; return; }
+  const top = g.scrollTop, h = g.clientHeight, a = Math.max(0, Math.floor(top / ROWH) - 6), b = Math.min(n, Math.ceil((top + h) / ROWH) + 6);
+  let s = "";
+  for (let i = a; i < b; i++) {
+    const r = v ? v[i] : i, row = R.cells[r];
+    let rowErr = false, cells = "";
+    for (let c = 0; c < NC; c++) {
+      const k = r * NC + c, f = R.flags[k], m = R.msgs.get(k), val = row[c];
+      if (f === 3) rowErr = true;
+      cells += `<div class="gc${f ? " f" + f : ""}${val === "" ? " blank" : ""}${k === sel ? " sel" : ""}" data-r="${r}" data-c="${c}"${m ? ` title="${esc(m)}"` : ""}>${esc(val)}</div>`;
+    }
+    s += `<div class="gr" style="top:${i * ROWH}px;grid-template-columns:${ds._tpl}"><div class="gc ln${rowErr ? " e" : ""}">${ds.lines[r]}</div>${cells}</div>`;
+  }
+  gb.innerHTML = s;
+}
+$("#panel").addEventListener("click", e => {
+  const ds = cur(); if (!ds) return;
+  const v = e.target.closest("[data-view]"); if (v) { ds.view = v.dataset.view; renderPanel(); return; }
+  if (e.target.id === "firstErr") { nextProblem(ds, -1); return; }
+  if (e.target.id === "csvOne") { saveFile(fname(ds.name.replace(/\.(csv|xlsx?|txt)$/i, "")) + " corrected.csv", ENG.toCSV(ds, ds.res), "text/csv"); return; }
+  const c = e.target.closest("[data-r][data-c]"); if (c) openEd(ds, +c.dataset.r, +c.dataset.c);
+});
+$("#panel").addEventListener("change", e => {
+  const ds = cur(), t = e.target; if (!ds) return;
+  if (t.dataset.zero) { ds.opt.zero[t.dataset.zero] = t.value === "1"; rebuildOne(ds); return; }
+  const o = t.dataset.opt; if (!o) return;
+  if (o === "nameMode") { ds.nameMode = t.value; if (t.value === "blank") ds.opt.name = ""; }
+  else if (o === "etinMode") { ds.etinMode = t.value; if (t.value === "blank") ds.opt.etin = ""; }
+  else ds.opt[o] = o === "etin" ? t.value.toUpperCase().trim() : t.value.trim();
+  rebuildOne(ds);
+});
+
+/* ---------- cell editor ---------- */
+let E = null;
+function scrollTo(ds, r, c) {
+  const g = $("#gw"); if (!g) return;
+  const v = viewRows(ds), i = v ? v.indexOf(r) : r;
+  if (i < 0) { ds.view = "all"; renderPanel(); return scrollTo(ds, r, c); }
+  const y = i * ROWH; if (y < g.scrollTop || y > g.scrollTop + g.clientHeight - ROWH * 2) g.scrollTop = Math.max(0, y - ROWH * 3);
+  let x = 64; for (let j = 0; j < c; j++) x += T[ds.type].cols[j].w;
+  if (x < g.scrollLeft + 64 || x > g.scrollLeft + g.clientWidth - 160) g.scrollLeft = Math.max(0, x - 120);
+  paint();
+}
+function openEd(ds, r, c) {
+  const R = ds.res, col = T[ds.type].cols[c], k = r * R.NC + c, val = R.cells[r][c], f = R.flags[k];
+  E = {ds, r, c, k, val};
+  sel = k; scrollTo(ds, r, c);
+  $("#edT").textContent = `Line ${ds.lines[r]} · ${col.h}`;
+  const msgs = (R.msgs.get(k) || "").split("\n").filter(Boolean);
+  const raw = ds.map[col.k] != null ? String(ds.rows[r][ds.map[col.k]] ?? "") : "";
+  $("#edM").innerHTML = msgs.map(m => `<div class="${f === 3 ? "" : f === 2 ? "w" : "i"}">${esc(m)}</div>`).join("") + (raw.trim() !== val && raw !== "" ? `<div class="i">In your file: ${esc(raw)}</div>` : "");
+  const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+  let html;
+  switch (col.kind) {
+    case "yn": html = `<select class="f" id="edI">${opts([["Y","Y — Yes"],["N","N — No"]], val)}</select>`; break;
+    case "ntty": html = `<select class="f" id="edI">${opts([["C","C — Credit note"],["D","D — Debit note"]], val)}</select>`; break;
+    case "ityp": html = `<select class="f" id="edI">${opts(ENG.ITYPES.map(([l]) => [l, l]), val)}</select>`; break;
+    case "diff": html = `<select class="f" id="edI">${opts([["","Blank (normal rate)"],["65","65"]], val)}</select>`; break;
+    case "rate": html = `<select class="f" id="edI">${ENG.RATES.includes(+val) && val !== "" ? "" : `<option value="${esc(val)}" selected>${esc(val || "—")} (not valid)</option>`}${opts(ENG.RATES.map(x => [String(x), x + "%"]), val)}</select>`; break;
+    case "uqc": html = `<select class="f" id="edI">${ENG.UQCS.includes(val) ? "" : `<option value="${esc(val)}" selected>${esc(val || "—")} (not valid)</option>`}${opts(ENG.UQCS.map(u => [u, u]), val)}</select>`; break;
+    case "pos": html = `<select class="f" id="edI"><option value="">Blank — fill from GSTIN</option>${opts(Object.keys(ENG.STATES).map(s => [ENG.posDisp(s), ENG.posDisp(s)]), val)}</select>`; break;
+    default: html = `<input class="f" id="edI" value="${esc(val)}" ${["amt","amt0","qty","hsn"].includes(col.kind) ? 'inputmode="decimal"' : ""} ${col.kind === "gstin" || col.kind === "etin" ? 'maxlength="15" autocapitalize="characters" spellcheck="false"' : ""} autocomplete="off">`;
+  }
+  $("#edF").innerHTML = html;
+  $("#edL").textContent = col.kind === "date" ? "New value (any date format works, saved as dd-mmm-yyyy)" : "New value";
+  let sug = "";
+  if (col.kind === "hsn" && ENG.hasMaster()) {
+    const m = ENG.master();
+    if (val && m[val]) sug = `<div class="mute" style="font-size:14px">${esc(val)}: ${esc(m[val])}${val.length > 4 ? ` · under ${esc(val.slice(0, 4))} ${esc(ENG.heading(val).slice(0, 90))}` : ""}</div>`;
+    else if (/^\d+$/.test(val)) { const s = ENG.hsnSuggest(val); sug = s.length ? `<div style="font-weight:700;font-size:14px">Did you mean</div>` + s.map(x => `<button type="button" data-code="${x.code}"><b>${x.code}</b> — ${esc(x.desc.slice(0, 110))}<br><span class="mute">${esc(x.why)}${x.code.length > 4 ? " · " + esc(ENG.heading(x.code).slice(0, 70)) : ""}</span></button>`).join("") : `<div class="mute">No close match in the HSN/SAC list.</div>`; }
+  }
+  if (col.kind === "gstin" && val.length === 15) { const e = ENG.gstinError(val); const mm = e && e.match(/should be ([0-9A-Z])/); if (mm) sug = `<button type="button" data-code="${val.slice(0, 14) + mm[1]}"><b>${val.slice(0, 14) + mm[1]}</b> — same GSTIN with the correct check digit</button>`; }
+  $("#edS").innerHTML = sug;
+  let same = 0; if (val !== "") for (const row of R.cells) if (row[c] === val) same++;
+  $("#edAW").hidden = same < 2; $("#edA").checked = false;
+  $("#edAT").textContent = `Also change the other ${cnt(same - 1)} cells in this column that say “${val.length > 30 ? val.slice(0, 30) + "…" : val}”`;
+  $("#ed").hidden = false; setTimeout(() => { const i = $("#edI"); i.focus(); if (i.select) i.select(); }, 30);
+}
+function closeEd() { $("#ed").hidden = true; E = null; }
+function saveEd(next) {
+  if (!E) return;
+  const {ds, r, c, val} = E, R = ds.res, v = $("#edI").value;
+  if ($("#edA").checked) { for (let i = 0; i < R.cells.length; i++) if (R.cells[i][c] === val) ds.ov.set(i * R.NC + c, v); }
+  else ds.ov.set(r * R.NC + c, v);
+  closeEd(); rebuildOne(ds);
+  if (next) nextProblem(ds, r); else { const k = r * ds.res.NC + c; if (ds.res.flags[k] === 3) toast("Still a problem: " + ds.res.msgs.get(k).split("\n")[0]); }
+}
+function nextProblem(ds, after) {
+  const R = ds.res; if (!R.errRows.length) { toast("No problems left in this file ✓"); sel = -1; paint(); return; }
+  const r = R.errRows.find(x => x > after) ?? R.errRows[0];
+  for (let c = 0; c < R.NC; c++) if (R.flags[r * R.NC + c] === 3) return openEd(ds, r, c);
+}
+$("#edV").addEventListener("click", () => saveEd(false));
+$("#edN").addEventListener("click", () => saveEd(true));
+$("#edC").addEventListener("click", closeEd);
+$("#ed").addEventListener("click", e => { if (e.target.id === "ed") closeEd(); const b = e.target.closest("[data-code]"); if (b) { $("#edI").value = b.dataset.code; $("#edI").focus(); } });
+document.addEventListener("keydown", e => { if ($("#ed").hidden) return; if (e.key === "Escape") closeEd(); if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); saveEd(true); } });
+
+/* ---------- output ---------- */
+function renderOut() {
+  const c = ctx(), all = D.filter(d => d.res), errs = all.reduce((t, d) => t + d.res.errCells, 0);
+  const notReady = D.filter(d => !d.res).length, sb = $("#sbar");
+  let msg = "", subm = "";
+  if (!D.length) { msg = "Start with Step 1 and Step 2"; }
+  else if (!c.ok) msg = "Enter a valid GSTIN in Step 1";
+  else if (notReady) msg = `${notReady} file${notReady > 1 ? "s need" : " needs"} columns or a type in Step 2`;
+  else if (errs) { msg = `${cnt(errs)} problem${errs > 1 ? "s" : ""} to fix in Step 3`; subm = "Download unlocks when every pink cell is fixed."; }
+  const okAll = D.length && c.ok && !notReady && !errs;
+  out = all.length && c.ok ? ENG.toJSON(all.map(ds => ({ds, res: ds.res})), c) : null;
+  if (okAll) { const t = out.tot; msg = `Ready · ${MONTHS[+c.fp.slice(0, 2) - 1]} ${c.fp.slice(2)}`; subm = [t.b2b && `${cnt(t.b2b.docs)} B2B invoices`, t.cdnr_C && `${cnt(t.cdnr_C.docs)} credit notes`, t.cdnr_D && `${cnt(t.cdnr_D.docs)} debit notes`, (t.hsn_b2b || t.hsn_b2c) && `${cnt((t.hsn_b2b?.docs || 0) + (t.hsn_b2c?.docs || 0))} HSN rows`].filter(Boolean).join(" · "); }
+  sb.className = "sbar " + (okAll ? "ok" : D.length ? "bad" : "");
+  $("#sbT").textContent = msg; $("#sbS").textContent = subm;
+  $("#dl").disabled = $("#cp").disabled = !okAll;
+  const rowsDef = [["b2b","B2B invoices"],["cdnr_C","Credit notes"],["cdnr_D","Debit notes"],["hsn_b2b","HSN summary (B2B)"],["hsn_b2c","HSN summary (B2C)"]];
+  const t = out ? out.tot : {};
+  const present = rowsDef.filter(([k]) => t[k]);
+  $("#tot").innerHTML = present.length ? `<thead><tr><th>Section</th><th class="num">Entries</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Cess</th></tr></thead><tbody>${present.map(([k, n]) => `<tr><td>${n}</td><td class="num">${cnt(t[k].docs)}</td>${["tx","ia","ca","sa","cs"].map(m => `<td class="num">${inr(t[k][m])}</td>`).join("")}</tr>`).join("")}</tbody>` : `<tbody><tr><td class="mute">Nothing yet.</td></tr></tbody>`;
+  let xc = "";
+  if (t.b2b && t.hsn_b2b) { const net = t.b2b.tx - (t.cdnr_C?.tx || 0) + (t.cdnr_D?.tx || 0), d = t.hsn_b2b.tx - net; xc = Math.abs(d) <= 1 ? "HSN (B2B) taxable value matches B2B invoices − credit notes + debit notes ✓" : `Check: HSN (B2B) taxable ${inr(t.hsn_b2b.tx)} vs B2B invoices − credit + debit notes ${inr(net)} (difference ${inr(d)}). The portal compares these.`; }
+  $("#xcheck").textContent = xc;
+  $("#dls").innerHTML = all.length > 1 ? `<button class="btn sm" type="button" id="csvAll">Download all corrected files (CSV)</button>` : "";
+  const txt = out ? JSON.stringify(out.json, null, 2) : "{}";
+  $("#pre").textContent = txt.length > 15000 ? txt.slice(0, 15000) + `\n… ${cnt(txt.length - 15000)} more characters in the download` : txt;
+}
+$("#dls").addEventListener("click", async e => { if (e.target.id !== "csvAll") return; for (const ds of D.filter(d => d.res)) await saveFile(fname(ds.name.replace(/\.(csv|xlsx?|txt)$/i, "")) + " corrected.csv", ENG.toCSV(ds, ds.res), "text/csv"); });
+
+/* ---------- save / copy ---------- */
+const fname = s => String(s).replace(/›/g, "-").replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim() || "GSTR1";
+let tt;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 3200); }
+async function saveFile(name, data, mime) {
+  if (window.claude && window.claude.use) {
+    if (DL === undefined) DL = await window.claude.use("downloads").catch(() => null);
+    if (!DL) { toast("Saving files isn't available in this view. Use Copy instead."); return; }
+    try { await DL.save({filename: name, data}); toast("Saved " + name); }
+    catch (e) { if (e && e.code === "declined") return; toast(e && e.code === "host_unavailable" ? "This app can't save files. Open the page in a browser." : "Couldn't save. Use Copy instead."); }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([data], {type: mime}));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000); toast("Saved " + name);
+}
+$("#dl").addEventListener("click", () => { if (out) saveFile(`${out.json.gstin}_GSTR1_${out.json.fp}.json`, JSON.stringify(out.json), "application/json"); });
+$("#cp").addEventListener("click", async () => {
+  if (!out) return; const s = JSON.stringify(out.json);
+  try { await navigator.clipboard.writeText(s); toast("JSON copied"); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = s; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); toast(ok ? "JSON copied" : "Copy blocked by the browser"); }
+});
+const sbarRO = new ResizeObserver(() => { document.body.style.paddingBottom = ($("#sbar").offsetHeight + 12) + "px"; $("#toast").style.bottom = ($("#sbar").offsetHeight + 12) + "px"; }); sbarRO.observe($("#sbar"));
+document.querySelectorAll("[data-tpl]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.tpl; saveFile(`GSTR1 ${TYPE_NAMES[k].replace(/ \/ /, "-")} template.csv`, T[k].cols.map(c => c.h).join(",") + "\r\n", "text/csv"); }));
+
+$("#copyMail").addEventListener("click", async () => {
+  const m = "praveenk20104@gmail.com";
+  try { await navigator.clipboard.writeText(m); toast("Email copied: " + m); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("#mailAddr")); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); toast("Email selected — copy it"); }
+});
+/* ---------- offline app (only when hosted on your own site) ---------- */
+if ("serviceWorker" in navigator && location.protocol === "https:" && !window.claude) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+
+/* ---------- start ---------- */
+if (sv.g) $("#gstin").value = sv.g;
+else { sample = true; $("#sample").hidden = false; $("#gstin").value = SAMPLE_GSTIN; $("#month").value = "11"; $("#year").value = "2026"; for (const [n, t] of Object.entries(SAMPLES)) addTable(n, ENG.parseCSV(t)); act = D[0] && D[0].id; }
+gHint(); rebuildAll();
+}
+</script>
+</body>
+</html>
