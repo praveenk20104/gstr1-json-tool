@@ -161,20 +161,24 @@ input.f,select.f{height:44px;border:2px solid var(--line);background:var(--bg);p
 .st{font-size:12px;font-weight:700;white-space:nowrap}
 .st.miss{color:var(--err)}.st.guess{color:var(--on-amb);background:var(--amb);padding:1px 5px}.st.add{color:var(--mute)}
 .tpl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.use{margin-left:6px;border:1.5px solid var(--line);background:var(--amb);color:var(--on-amb);font-size:12px;font-weight:700;padding:2px 6px;cursor:pointer;min-height:28px}
+.ref{margin-top:16px}.ref summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;align-items:center}
+.ref td{vertical-align:top;font-size:14px}
 </style>
 <section class="band" aria-labelledby="h2">
   <div class="wrap">
     <div class="step"><b id="s2">Step 2</b><h2 id="h2">Upload your data</h2></div>
     <label class="drop" id="drop">
       <b>Tap to choose, or drop your files here</b>
-      <span class="mute">CSV or Excel (.xlsx). Each file or sheet is sorted into B2B, CN/DN or HSN by its columns.</span>
+      <span class="mute">CSV or Excel (.xlsx). Each file or sheet is sorted automatically into B2B, B2C large, B2C small, CN / DN, Exports, HSN or Documents.</span>
       <input type="file" id="pick" multiple accept=".csv,.txt,.xlsx,.xls,text/csv,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     </label>
     <div class="bar2">
       <div class="sample" id="sample" hidden><span>Showing sample files with a few mistakes on purpose.</span><button class="btn sm" type="button" id="clearSample">Clear sample</button></div>
-      <div class="tpl"><span class="mute">Blank templates:</span><button class="btn sm" type="button" data-tpl="b2b">B2B</button><button class="btn sm" type="button" data-tpl="cdnr">CN / DN</button><button class="btn sm" type="button" data-tpl="hsn">HSN</button></div>
+      <div class="tpl" id="tpls"><span class="mute">Blank templates:</span></div>
     </div>
     <div class="cards" id="cards"></div>
+    <details class="ref"><summary>Which columns does each table need?</summary><div class="tw" style="margin-top:8px"><table class="t" id="reqTable"></table></div><p class="mute" style="font-size:14px;margin:8px 0 0">* mandatory. “Auto” columns are created for you if your file doesn't have them.</p></details>
   </div>
 </section>
 
@@ -189,6 +193,11 @@ input.f,select.f{height:44px;border:2px solid var(--line);background:var(--bg);p
 .kpi strong{display:block;font-size:24px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .kpi.e{background:var(--pink);color:var(--on-pink);border-color:transparent}.kpi.k{background:var(--emt)}
 .blanks{border:2px solid var(--line);padding:12px 14px;margin-bottom:12px;background:var(--panel)}
+.quick{border:2px solid var(--em);background:var(--emt);padding:12px 14px;margin-bottom:12px;display:grid;gap:10px}
+.quick h3{font-size:17px}
+.qf{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--soft);padding:10px 12px;font-size:15px}
+.qf>div:first-child{flex:1 1 320px}.qf.col{display:grid;justify-content:stretch}.qf.col .btn{justify-self:start}
+.qf .tw{border-width:1px}
 .blanks h3{font-size:17px;margin-bottom:8px}
 .bl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:10px 16px}
 .bl label{display:grid;gap:4px;font-size:14px;font-weight:700}
@@ -320,8 +329,9 @@ table.t tr.tot td{border-top:2px solid var(--line);font-weight:800}
 .chk[hidden]{display:none!important}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .acts .btn{flex:1 1 140px}
+.btn.del{border-color:var(--err);color:var(--err);background:transparent;justify-self:start}
 @media(max-width:600px){.ov{place-items:end stretch;padding:0}.sheet{width:100%;border-width:2px 0 0;max-height:88svh}}
-.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--bg);padding:12px 18px;font-weight:700;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;background:var(--ink);color:var(--bg);padding:12px 18px;font-weight:700;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 </style>
 <div class="sbar" id="sbar"><div><strong id="sbT">Start with Step 1 and Step 2</strong><div id="sbS" style="font-size:14px"></div></div><div class="b"><button class="btn" id="dl" type="button" disabled>Download JSON</button><button class="btn alt" id="cp" type="button" disabled>Copy JSON</button></div></div>
@@ -332,11 +342,12 @@ table.t tr.tot td{border-top:2px solid var(--line);font-weight:800}
   <div class="sug" id="edS"></div>
   <label class="chk" id="edAW"><input type="checkbox" id="edA"><span id="edAT"></span></label>
   <div class="acts"><button class="btn pri" type="button" id="edN">Save and go to next problem</button><button class="btn" type="button" id="edV">Save</button><button class="btn" type="button" id="edC">Cancel</button></div>
+  <button class="btn del" type="button" id="edD">Delete this whole row</button>
 </div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-/* GSTR-1 CSV/Excel -> JSON engine: detect type, match columns, auto-fix, validate, build JSON. No DOM. */
+/* GSTR-1 CSV/Excel -> JSON engine: detect type, match columns, auto-fix, validate, suggest, build JSON. No DOM. */
 const ENG = (() => {
   "use strict";
   /* ---------- reference data ---------- */
@@ -344,65 +355,116 @@ const ENG = (() => {
   const norm = s => String(s == null ? "" : s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9%]/g, "");
   const SN = {};
   for (const k in STATES) SN[norm(STATES[k])] = k;
-  Object.assign(SN, {nctofdelhi:"07",newdelhi:"07",orissa:"21",pondicherry:"34",uttaranchal:"05",andamanandnicobar:"35",dadraandnagarhaveli:"26",jandk:"01",up:"09",mp:"23"});
+  Object.assign(SN, {nctofdelhi:"07",newdelhi:"07",orissa:"21",pondicherry:"34",uttaranchal:"05",andamanandnicobar:"35",dadraandnagarhaveli:"26",jandk:"01",up:"09",mp:"23",foreign:"96",othercountry:"96",overseas:"96",export:"96"});
   const RATES = [0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40];
   const ITYPES = [["Regular B2B","R"],["SEZ supplies with payment","SEWP"],["SEZ supplies without payment","SEWOP"],["Deemed Exp","DE"],["Intra-State supplies attracting IGST","CBW"]];
+  const NATURES = ["Invoices for outward supply","Invoices for inward supply from unregistered person","Revised Invoice","Debit Note","Credit Note","Receipt Voucher","Payment Voucher","Refund Voucher","Delivery Challan for job work","Delivery Challan for supply on approval","Delivery Challan in case of liquid gas","Delivery Challan in cases other than by way of supply (excluding at S no. 9 to 11)"];
   const UQCS = "BAG-BAGS,BAL-BALE,BDL-BUNDLES,BKL-BUCKLES,BOU-BILLION OF UNITS,BOX-BOX,BTL-BOTTLES,BUN-BUNCHES,CAN-CANS,CBM-CUBIC METERS,CCM-CUBIC CENTIMETERS,CMS-CENTIMETERS,CTN-CARTONS,DOZ-DOZENS,DRM-DRUMS,GGK-GREAT GROSS,GMS-GRAMMES,GRS-GROSS,GYD-GROSS YARDS,KGS-KILOGRAMS,KLR-KILOLITRE,KME-KILOMETRE,LTR-LITRES,MLT-MILILITRE,MTR-METERS,MTS-METRIC TON,NOS-NUMBERS,OTH-OTHERS,PAC-PACKS,PCS-PIECES,PRS-PAIRS,QTL-QUINTAL,ROL-ROLLS,SET-SETS,SQF-SQUARE FEET,SQM-SQUARE METERS,SQY-SQUARE YARDS,TBS-TABLETS,TGM-TEN GROSS,THD-THOUSANDS,TON-TONNES,TUB-TUBES,UGS-US GALLONS,UNT-UNITS,YDS-YARDS,NA".split(",");
   const UQ = {};
   for (const u of UQCS) { const [c, n] = u.split("-"); UQ[norm(c)] = u; if (n) { UQ[norm(n)] = u; UQ[norm(u)] = u; } }
   Object.assign(UQ, {piece:"PCS-PIECES",pc:"PCS-PIECES",pcs:"PCS-PIECES",no:"NOS-NUMBERS",nos:"NOS-NUMBERS",number:"NOS-NUMBERS",numbers:"NOS-NUMBERS",kg:"KGS-KILOGRAMS",kgs:"KGS-KILOGRAMS",kilogram:"KGS-KILOGRAMS",kilo:"KGS-KILOGRAMS",ltr:"LTR-LITRES",litre:"LTR-LITRES",liter:"LTR-LITRES",liters:"LTR-LITRES",l:"LTR-LITRES",mtr:"MTR-METERS",meter:"MTR-METERS",metre:"MTR-METERS",metres:"MTR-METERS",mt:"MTS-METRIC TON",gm:"GMS-GRAMMES",gram:"GMS-GRAMMES",grams:"GMS-GRAMMES",set:"SET-SETS",pair:"PRS-PAIRS",pairs:"PRS-PAIRS",dozen:"DOZ-DOZENS",box:"BOX-BOX",boxes:"BOX-BOX",unit:"UNT-UNITS",units:"UNT-UNITS",other:"OTH-OTHERS",others:"OTH-OTHERS",roll:"ROL-ROLLS",bottle:"BTL-BOTTLES",bag:"BAG-BAGS",carton:"CTN-CARTONS",tonne:"TON-TONNES",ton:"TON-TONNES",sqft:"SQF-SQUARE FEET",sqm:"SQM-SQUARE METERS",na:"NA"});
+  const B2CL_LIMIT = 100000;
 
-  /* ---------- column definitions, in the exact output order ---------- */
-  // req: column must exist. need: value can't be blank. kind: how the value is cleaned and checked.
-  const C = (k, h, kind, req, need, al, w) => ({k, h, kind, req, need, al: [h, ...al].map(norm), w});
+  /* ---------- column definitions, in the exact output order ----------
+     req: mandatory column. need: value can't stay blank. mk: if the column is missing it is created (blank, then filled by the rule or your choice). */
+  const C = (k, h, kind, req, need, al, w, mk) => ({k, h, kind, req: !!req, need: !!need, mk: !!mk, al: [h, ...al].map(norm), w});
+  const A = {
+    ctin: ["GSTIN of Recipient","Recipient GSTIN","Customer GSTIN","Buyer GSTIN","Party GSTIN","GSTIN/UIN","GSTIN","GST No","GST Number","GSTIN No"],
+    name: ["Customer Name","Party Name","Buyer Name","Recipient Name","Name"],
+    inum: ["Invoice No","Invoice No.","Inv No","Bill No","Bill Number","Voucher No","Invoice"],
+    idt: ["Invoice Date","Inv Date","Bill Date","Voucher Date","Date"],
+    ival: ["Inv Value","Total Invoice Value","Bill Amount","Bill Value","Gross Amount","Invoice Amount","Total Amount"],
+    pos: ["POS","Place of Supply (POS)","State","Place of Supply State"],
+    diff: ["Applicable %","Differential %","Diff Percent"],
+    etin: ["Ecommerce GSTIN","E Commerce GSTIN","ECO GSTIN","E-Commerce Operator GSTIN"],
+    rt: ["Tax Rate","GST Rate","GST %","Rate %","Rate (%)","GST Rate %"],
+    tx: ["Taxable Amount","Taxable","Assessable Value","Taxable Amt"],
+    cs: ["Cess","Cess Amt"]
+  };
   const TYPES = {
-    b2b: {label: "B2B invoices", cols: [
-      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,["GSTIN of Recipient","Recipient GSTIN","Customer GSTIN","Buyer GSTIN","Party GSTIN","GSTIN/UIN","GSTIN","GST No","GST Number"],170),
-      C("name","Receiver Name","name",0,0,["Customer Name","Party Name","Buyer Name","Recipient Name","Name"],170),
-      C("no","Invoice Number","docno",1,1,["Invoice No","Invoice No.","Inv No","Bill No","Bill Number","Voucher No"],170),
-      C("dt","Invoice date","date",1,1,["Invoice Date","Inv Date","Bill Date","Voucher Date","Date"],120),
-      C("val","Invoice Value","amt",1,1,["Inv Value","Total Invoice Value","Bill Amount","Bill Value","Gross Amount"],120),
-      C("pos","Place Of Supply","pos",0,0,["POS","Place of Supply (POS)","State"],170),
+    b2b: {label: "B2B invoices (4A, 4B, 6B, 6C)", short: "B2B", cols: [
+      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,A.ctin,170),
+      C("name","Receiver Name","name",0,0,A.name,170),
+      C("no","Invoice Number","docno",1,1,A.inum,170),
+      C("dt","Invoice date","date",1,1,A.idt,120),
+      C("val","Invoice Value","amt",1,1,A.ival,120),
+      C("pos","Place Of Supply","pos",0,0,A.pos,170),
       C("rc","Reverse Charge","yn",0,0,["RCM","Reverse Charge (Y/N)"],90),
-      C("diff","Applicable % of Tax Rate","diff",0,0,["Applicable %","Differential %","Diff Percent"],110),
+      C("diff","Applicable % of Tax Rate","diff",0,0,A.diff,110),
       C("ityp","Invoice Type","ityp",0,0,["Inv Type","Type of Invoice"],220),
-      C("etin","E-Commerce GSTIN","etin",0,0,["Ecommerce GSTIN","E Commerce GSTIN","ECO GSTIN"],170),
-      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %","Rate %","Rate (%)"],70),
-      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable","Assessable Value"],130),
-      C("cs","Cess Amount","amt0",1,1,["Cess","Cess Amt"],100)]},
-    cdnr: {label: "Credit / debit notes", cols: [
-      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,["GSTIN of Recipient","Recipient GSTIN","Customer GSTIN","Buyer GSTIN","Party GSTIN","GSTIN/UIN","GSTIN","GST No"],170),
-      C("name","Receiver Name","name",0,0,["Customer Name","Party Name","Buyer Name","Name"],170),
-      C("no","Note Number","docno",1,1,["Note No","Note/Refund Voucher Number","Credit Note No","Debit Note No","CN No","DN No"],160),
+      C("etin","E-Commerce GSTIN","etin",0,0,A.etin,170),
+      C("rt","Rate","rate",1,1,A.rt,70),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1)]},
+    b2cl: {label: "B2C large (5)", short: "B2C large", cols: [
+      C("no","Invoice Number","docno",1,1,A.inum,170),
+      C("dt","Invoice date","date",1,1,A.idt,120),
+      C("val","Invoice Value","amt",1,1,A.ival,120),
+      C("pos","Place Of Supply","pos",1,1,A.pos,170),
+      C("diff","Applicable % of Tax Rate","diff",1,0,A.diff,110,1),
+      C("rt","Rate","rate",1,1,A.rt,70),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1),
+      C("etin","E-Commerce GSTIN","etin",0,0,A.etin,170)]},
+    b2cs: {label: "B2C small (7)", short: "B2C small", cols: [
+      C("typ","Type","b2ctyp",1,1,["B2CS Type","OE/E","Ecom Type"],70,1),
+      C("pos","Place Of Supply","pos",1,1,A.pos,170),
+      C("diff","Applicable % of Tax Rate","diff",1,0,A.diff,110,1),
+      C("rt","Rate","rate",1,1,A.rt,70),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1),
+      C("etin","E-Commerce GSTIN","etin",0,0,A.etin,170)]},
+    cdnr: {label: "Credit / debit notes (9B)", short: "CN / DN", cols: [
+      C("ctin","GSTIN/UIN of Recipient","gstin",1,1,A.ctin,170),
+      C("name","Receiver Name","name",0,0,A.name,170),
+      C("no","Note Number","docno",1,1,["Note No","Note/Refund Voucher Number","Credit Note No","Debit Note No","CN No","DN No","Note Num"],160),
       C("dt","Note Date","date",1,1,["Note/Refund Voucher Date","CN Date","DN Date"],120),
-      C("nt","Note Type","ntty",1,1,["Document Type","Note/Refund Voucher Type","CN/DN"],90),
-      C("pos","Place Of Supply","pos",0,0,["POS","State"],170),
+      C("nt","Note Type","ntty",1,1,["Document Type","Note/Refund Voucher Type","CN/DN","Note Typ"],90),
+      C("pos","Place Of Supply","pos",0,0,A.pos,170),
       C("rc","Reverse Charge","yn",0,0,["RCM"],90),
       C("ityp","Note Supply Type","ityp",0,0,["Supply Type","Invoice Type"],220),
       C("val","Note Value","amt",1,1,["Note/Refund Voucher Value","Note Amount","Value"],120),
-      C("diff","Applicable % of Tax Rate","diff",1,0,["Applicable %","Differential %"],110),
-      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %"],70),
-      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable"],130),
-      C("cs","Cess Amount","amt0",1,1,["Cess"],100)]},
-    hsn: {label: "HSN summary", cols: [
-      C("hsn","HSN","hsn",1,1,["HSN Code","HSN/SAC","HSN/SAC Code","SAC","HSN_SC"],100),
-      C("desc","Description","desc",0,0,["HSN Description","Item Description","Product Description","Goods Description"],260),
-      C("uqc","UQC","uqc",1,1,["Unit","UOM","Units"],150),
-      C("qty","Total Quantity","qty",1,1,["Quantity","Qty"],110),
-      C("tv","Total Value","amt",1,1,["Value"],130),
-      C("tx","Taxable Value","amt",1,1,["Taxable Amount","Taxable"],130),
-      C("ia","Integrated Tax Amount","amt0",1,1,["IGST","IGST Amount","Integrated Tax"],130),
-      C("ca","Central Tax Amount","amt0",1,1,["CGST","CGST Amount","Central Tax"],130),
-      C("sa","State/UT Tax Amount","amt0",1,1,["SGST","SGST Amount","UTGST","SGST/UTGST","State Tax","State/UT Tax"],130),
-      C("cs","Cess Amount","amt0",1,1,["Cess"],100),
-      C("rt","Rate","rate",1,1,["Tax Rate","GST Rate","GST %"],70)]}
+      C("diff","Applicable % of Tax Rate","diff",1,0,A.diff,110,1),
+      C("rt","Rate","rate",1,1,A.rt,70),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1)]},
+    exp: {label: "Exports (6A)", short: "Exports", cols: [
+      C("et","Export Type","exptyp",1,1,["Exp Type","WPAY/WOPAY","Export Typ"],100,1),
+      C("no","Invoice Number","docno",1,1,A.inum,170),
+      C("dt","Invoice date","date",1,1,A.idt,120),
+      C("val","Invoice Value","amt",1,1,A.ival,120),
+      C("port","Port Code","port",0,0,["Port","Port Cd"],90),
+      C("sbn","Shipping Bill Number","sbnum",0,0,["Shipping Bill No","SB No","SB Number","Bill of Export No"],130),
+      C("sbd","Shipping Bill Date","odate",0,0,["SB Date","Bill of Export Date"],120),
+      C("rt","Rate","rate",1,1,A.rt,70),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1)]},
+    hsn: {label: "HSN summary (12)", short: "HSN", cols: [
+      C("hsn","HSN","hsn",1,1,["HSN Code","HSN/SAC","HSN/SAC Code","SAC","HSN_SC","SAC Code"],100),
+      C("desc","Description","desc",0,0,["HSN Description","Item Description","Product Description","Goods Description","Item Name"],260),
+      C("uqc","UQC","uqc",1,1,["Unit","UOM","Units","Unit of Measure"],150),
+      C("qty","Total Quantity","qty",1,1,["Quantity","Qty","Total Qty"],110),
+      C("tv","Total Value","amt",1,1,["Value","Total Amount","Gross Value"],130),
+      C("tx","Taxable Value","amt",1,1,A.tx,130),
+      C("ia","Integrated Tax Amount","amt0",1,1,["IGST","IGST Amount","Integrated Tax","IGST Amt"],130,1),
+      C("ca","Central Tax Amount","amt0",1,1,["CGST","CGST Amount","Central Tax","CGST Amt"],130,1),
+      C("sa","State/UT Tax Amount","amt0",1,1,["SGST","SGST Amount","UTGST","SGST/UTGST","State Tax","State/UT Tax","SGST Amt"],130,1),
+      C("cs","Cess Amount","amt0",1,1,A.cs,100,1),
+      C("rt","Rate","rate",1,1,A.rt,70)]},
+    docs: {label: "Documents issued (13)", short: "Documents", cols: [
+      C("nat","Nature of Document","nature",1,1,["Document Nature","Doc Type","Nature","Document Type"],300),
+      C("from","Sr. No. From","serial",1,1,["Sr No From","Serial From","From","Start No","From Sr No"],150),
+      C("to","Sr. No. To","serial",1,1,["Sr No To","Serial To","To","End No","To Sr No"],150),
+      C("tot","Total Number","cnt",1,1,["Total","Total Count","Total Documents"],110,1),
+      C("can","Cancelled","cnt0",1,1,["Cancel","Cancelled Count","No. Cancelled"],100,1)]}
   };
   for (const t in TYPES) { const T = TYPES[t]; T.ix = {}; T.cols.forEach((c, i) => T.ix[c.k] = i); }
+  const DOC_TYPES = new Set(["b2b", "b2cl", "exp", "cdnr"]);
 
-  /* ---------- small helpers ---------- */
+  /* ---------- helpers ---------- */
   const r2 = n => Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
   const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  const MI = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,sept:9};
+  const MI = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
   function num(s) {
     s = String(s == null ? "" : s).trim(); if (s === "") return null;
     let neg = false;
@@ -413,20 +475,22 @@ const ENG = (() => {
     const v = Number(s); return neg ? -v : v;
   }
   const fmtNum = v => { const x = r2(v); return Object.is(x, -0) ? "0" : String(x); };
-  function date(s) {
-    s = String(s == null ? "" : s).trim(); if (!s) return null;
-    let d, m, y, x;
-    if ((x = s.match(/^(\d{5})(\.\d+)?$/))) { const t = new Date(Date.UTC(1899, 11, 30) + Number(x[1]) * 864e5); d = t.getUTCDate(); m = t.getUTCMonth() + 1; y = t.getUTCFullYear(); }
-    else if ((x = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
-    else if ((x = s.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2}|\d{4})(?: .*)?$/))) { d = +x[1]; m = +x[2]; y = +x[3]; }
-    else if ((x = s.match(/^(\d{1,2})[-/. ]?([a-z]{3,9})[-/.,' ]+(\d{2}|\d{4})$/i))) { d = +x[1]; m = MI[x[2].toLowerCase().slice(0, x[2].length > 3 && x[2].toLowerCase().startsWith("sept") ? 4 : 3)]; y = +x[3]; }
-    else if ((x = s.match(/^([a-z]{3,9})[-/. ](\d{1,2}),?[-/. ](\d{2}|\d{4})$/i))) { m = MI[x[1].toLowerCase().slice(0, 3)]; d = +x[2]; y = +x[3]; }
-    else return null;
+  const mkDate = (d, m, y) => {
     if (y < 100) y += 2000;
     if (!m || m > 12 || d < 1 || d > new Date(y, m, 0).getDate() || y < 2017 || y > 2099) return null;
     const dd = String(d).padStart(2, "0"), mm = String(m).padStart(2, "0");
     return {disp: `${dd}-${MON[m - 1]}-${y}`, json: `${dd}-${mm}-${y}`, n: y * 10000 + m * 100 + d};
+  };
+  function dateParts(s) {
+    s = String(s == null ? "" : s).trim(); let x;
+    if ((x = s.match(/^(\d{5})(\.\d+)?$/))) { const t = new Date(Date.UTC(1899, 11, 30) + Number(x[1]) * 864e5); return [t.getUTCDate(), t.getUTCMonth() + 1, t.getUTCFullYear()]; }
+    if ((x = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T].*)?$/))) return [+x[3], +x[2], +x[1]];
+    if ((x = s.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2}|\d{4})(?: .*)?$/))) return [+x[1], +x[2], +x[3]];
+    if ((x = s.match(/^(\d{1,2})[-/. ]?([a-z]{3,9})[-/.,' ]+(\d{2}|\d{4})$/i))) return [+x[1], MI[x[2].toLowerCase().slice(0, 3)], +x[3]];
+    if ((x = s.match(/^([a-z]{3,9})[-/. ](\d{1,2}),?[-/. ](\d{2}|\d{4})$/i))) return [+x[2], MI[x[1].toLowerCase().slice(0, 3)], +x[3]];
+    return null;
   }
+  const date = s => { const p = dateParts(s); return p ? mkDate(p[0], p[1], p[2]) : null; };
   function gstinError(g) {
     if (!/^[0-9]{2}[0-9A-Z]{13}$/.test(g)) return g.length !== 15 ? `GSTIN must be 15 characters (this has ${g.length})` : "GSTIN can only have capital letters and digits";
     if (!STATES[g.slice(0, 2)]) return `GSTIN starts with ${g.slice(0, 2)}, which is not a state code`;
@@ -437,7 +501,7 @@ const ENG = (() => {
   }
   const docNoError = s => s.length > 16 ? `Too long: ${s.length} characters, the limit is 16` : !/^[0-9A-Za-z/-]+$/.test(s) ? "Only letters, digits, / and - are allowed (no spaces)" : /^[0/-]+$/.test(s) ? "Cannot be only zeros" : null;
   function posCode(s) {
-    const x = String(s).trim().match(/^(\d{1,2})(?:\D|$)/);
+    const x = String(s == null ? "" : s).trim().match(/^(\d{1,2})(?:\D|$)/);
     if (x) { const c = x[1].padStart(2, "0"); return STATES[c] ? c : null; }
     return SN[norm(s)] || null;
   }
@@ -452,8 +516,23 @@ const ENG = (() => {
     return null;
   }
   const itypeCode = l => (ITYPES.find(x => x[0] === l) || ITYPES[0])[1];
+  function nature(s) {
+    const n = norm(s); if (!n) return null;
+    if (/^\d{1,2}$/.test(n) && +n >= 1 && +n <= 12) return NATURES[+n - 1];
+    const exact = NATURES.find(x => norm(x) === n); if (exact) return exact;
+    if (n.includes("challan")) { if (n.includes("job")) return NATURES[8]; if (n.includes("approval")) return NATURES[9]; if (n.includes("gas")) return NATURES[10]; return NATURES[11]; }
+    if (n.includes("unregistered") || n.includes("inward")) return NATURES[1];
+    if (n.includes("revised")) return NATURES[2];
+    if (n.includes("debit")) return NATURES[3];
+    if (n.includes("credit")) return NATURES[4];
+    if (n.includes("receipt")) return NATURES[5];
+    if (n.includes("refund")) return NATURES[7];
+    if (n.includes("payment")) return NATURES[6];
+    if (n.includes("outward") || n.includes("invoice") || n.includes("sales") || n === "taxinvoice") return NATURES[0];
+    return null;
+  }
   function lev(a, b) {
-    if (Math.abs(a.length - b.length) > 3) return 99;
+    if (Math.abs(a.length - b.length) > 4) return 99;
     let p = Array.from({length: b.length + 1}, (_, i) => i);
     for (let i = 1; i <= a.length; i++) {
       const q = [i];
@@ -462,6 +541,7 @@ const ENG = (() => {
     }
     return p[b.length];
   }
+  const serialCount = (a, b) => { const x = String(a).match(/^(.*?)(\d+)$/), y = String(b).match(/^(.*?)(\d+)$/); return x && y && x[1] === y[1] && +y[2] >= +x[2] ? +y[2] - +x[2] + 1 : null; };
 
   /* ---------- HSN master ---------- */
   let M = null, byLen = null;
@@ -472,21 +552,35 @@ const ENG = (() => {
     if (!M) return [];
     const out = new Map(), L = code.length;
     const add = (k, why) => { if (!out.has(k) && out.size < max * 3) out.set(k, why); };
-    for (const k of byLen[L] || []) {          // one digit wrong, or two digits swapped
+    for (const k of byLen[L] || []) {
       let diff = 0, pos = -1;
       for (let i = 0; i < L && diff < 3; i++) if (k[i] !== code[i]) { diff++; if (pos < 0) pos = i; }
       if (diff === 1) add(k, "One digit different");
       else if (diff === 2 && k[pos] === code[pos + 1] && k[pos + 1] === code[pos]) add(k, "Two digits swapped");
     }
-    for (let p = L - 1; p >= 4 && out.size < max * 2; p--) {   // same family
-      const pre = code.slice(0, p);
-      const before = out.size;
+    for (let p = L - 1; p >= 4 && out.size < max * 2; p--) {
+      const pre = code.slice(0, p), before = out.size;
       for (const k of byLen[L] || []) if (k.startsWith(pre)) add(k, `Same family ${pre}…`);
       if (out.size > before) break;
     }
     if (L === 8 && M[code.slice(0, 6)]) add(code.slice(0, 6), "6-digit code that exists");
     if (M[code.slice(0, 4)]) add(code.slice(0, 4), "4-digit heading that exists");
     return [...out].slice(0, max).map(([k, why]) => ({code: k, desc: M[k], why}));
+  }
+  const STOP = new Set(["THE","AND","FOR","WITH","OF","PART","PARTS","OTHER","OTHERS","ITEM","SET"]);
+  function hsnByDesc(text, minLen, max = 4) {
+    if (!M || !text) return [];
+    const words = String(text).toUpperCase().replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 3 && !STOP.has(w));
+    if (!words.length) return [];
+    const hits = [];
+    for (const k in M) {
+      if (k.length < minLen || k.startsWith("99") && words.length < 1) continue;
+      const d = M[k]; let all = true;
+      for (const w of words) if (d.indexOf(w) < 0) { all = false; break; }
+      if (all) { hits.push(k); if (hits.length > 60) break; }
+    }
+    hits.sort((a, b) => b.length - a.length);
+    return hits.slice(0, max).map(k => ({code: k, desc: M[k], why: `Description matches “${words.join(" ")}”`}));
   }
 
   /* ---------- parsing ---------- */
@@ -511,7 +605,6 @@ const ENG = (() => {
     if (start < L || f !== "" || row.length) { row.push(f + text.slice(start, L)); rows.push(row); }
     return rows;
   }
-  // Header row = the row (in the first 15) whose cells match most known column names.
   const ALL = new Set(); for (const t in TYPES) for (const c of TYPES[t].cols) c.al.forEach(a => ALL.add(a));
   function findHeader(rows) {
     let best = -1, score = 1;
@@ -538,30 +631,70 @@ const ENG = (() => {
     for (const [, k, i] of cand) if (map[k] == null && !used.has(i)) { map[k] = i; how[k] = "guess"; used.add(i); }
     return {map, how};
   }
-  // Your rules: Note Number + Note Type = CN/DN; HSN column = HSN; GSTIN + Invoice Number (+ Invoice Type) = B2B.
-  function detect(headers) {
-    const m = t => matchHeaders(headers, t).map;
-    const n = m("cdnr"); if (n.no != null && n.nt != null) return {type: "cdnr", why: "has Note Number and Note Type"};
-    const h = m("hsn"); if (h.hsn != null) return {type: "hsn", why: "has an HSN column"};
-    const b = m("b2b"); if (b.ctin != null && b.no != null) return {type: "b2b", why: b.ityp != null ? "has GSTIN, Invoice Number and Invoice Type" : "has GSTIN and Invoice Number"};
-    return {type: null, why: "no HSN, Note Number + Note Type, or GSTIN + Invoice Number columns found"};
+  // closest header for a column that found no match (shown as "Use ...?" in Step 2)
+  function closestHeader(headers, type, k, usedIdx) {
+    const c = TYPES[type].cols[TYPES[type].ix[k]]; let best = null, bs = 9;
+    headers.forEach((h, i) => {
+      if (usedIdx.has(i)) return; const n = norm(h); if (n.length < 2) return;
+      for (const a of c.al) {
+        let s = lev(n, a) / Math.max(a.length, n.length);
+        if (a.length >= 3 && (n.includes(a) || a.includes(n))) s = Math.min(s, 0.3);
+        if (s < bs) { bs = s; best = i; }
+      }
+    });
+    return bs <= 0.5 ? best : null;
+  }
+
+  /* ---------- detection: columns first, then the data, then sheet / file names ---------- */
+  const SHEETS = {b2b: "b2b", b2bsezde: "b2b", b2bsez: "b2b", b2cl: "b2cl", b2cs: "b2cs", cdnr: "cdnr", exp: "exp", export: "exp", exports: "exp", hsn: "hsn", hsnb2b: "hsn", hsnb2c: "hsn", hsnsummary: "hsn", docs: "docs", doc: "docs", documents: "docs", docsissued: "docs"};
+  function detect(headers, rows, ctx, sheetName, fileName) {
+    const H = {}; for (const t in TYPES) H[t] = matchHeaders(headers, t).map;
+    const has = (t, k) => H[t][k] != null;
+    const blocks = t => TYPES[t].cols.filter(c => c.req && !c.mk && H[t][c.k] == null).length;
+    const sh = sheetName != null ? SHEETS[norm(sheetName)] : null;
+    if (sh && blocks(sh) === 0) return {type: sh, why: `sheet is named “${sheetName}” and its columns match`};
+    const R = rows.length || 1, sup = ctx && ctx.supState;
+    if (has("cdnr", "no") && has("cdnr", "nt")) return {type: "cdnr", why: "has Note Number and Note Type"};
+    if (has("docs", "nat") || (has("docs", "from") && has("docs", "to"))) return {type: "docs", why: "has Nature of Document / Sr. No. From and To"};
+    if (has("hsn", "hsn") && !has("b2b", "no")) return {type: "hsn", why: "has an HSN column"};
+    if (has("exp", "et") || has("exp", "sbn") || has("exp", "port")) return {type: "exp", why: "has Export Type / Port Code / Shipping Bill columns"};
+    if (has("b2cl", "no")) {
+      const gi = H.b2b.ctin, filled = gi == null ? 0 : rows.reduce((t, r) => t + (String(r[gi] == null ? "" : r[gi]).trim() ? 1 : 0), 0);
+      if (gi != null && filled === rows.length && rows.length) return {type: "b2b", why: "every row has a recipient GSTIN and an Invoice Number" + (has("b2b", "ityp") ? " and Invoice Type" : "")};
+      if (gi != null && filled > 0) return {type: "b2b", why: `${filled} of ${R} rows have a GSTIN; rows without one can be moved to B2C`, mixed: true};
+      const pi = H.b2cl.pos, vi = H.b2cl.val;
+      if (pi != null && rows.length && rows.every(r => posCode(r[pi]) === "96")) return {type: "exp", why: "no GSTIN and place of supply is a foreign country"};
+      if (vi != null) {
+        let big = 0;
+        for (const r of rows) { const v = num(r[vi]), p = pi == null ? null : posCode(r[pi]); if (v > B2CL_LIMIT && (!sup || !p || p !== sup)) big++; }
+        if (big === rows.length && rows.length) return {type: "b2cl", why: "no GSTIN, every invoice is above ₹1,00,000 and inter-state"};
+        if (big === 0) return {type: "b2cs", why: "no GSTIN, and no invoice is both above ₹1,00,000 and inter-state"};
+        return {type: "b2cl", why: `no GSTIN; ${big} invoices qualify for B2C large, ${R - big} belong in B2C small`, mixed: true};
+      }
+      return {type: "b2cs", why: "has invoices without GSTIN or invoice value"};
+    }
+    if (has("b2cs", "pos") && has("b2cs", "rt") && has("b2cs", "tx")) return {type: "b2cs", why: has("b2cs", "typ") ? "has Type (OE/E), Place Of Supply, Rate and Taxable Value" : "has Place Of Supply, Rate and Taxable Value, no invoice numbers"};
+    const fn = String(fileName || "").toLowerCase();
+    const hint = [["cdnr", /cdnr|credit|debit|cndn/], ["b2cl", /b2cl/], ["b2cs", /b2cs/], ["hsn", /hsn/], ["docs", /doc/], ["exp", /export|\bexp/], ["b2b", /b2b/]].find(([, re]) => re.test(fn));
+    if (hint) return {type: hint[0], why: "guessed from the file name — please check the columns"};
+    return {type: null, why: "could not tell the table from the columns"};
   }
 
   /* ---------- build: clean + check every cell ---------- */
-  // ds: {type, rows (arrays of raw strings), lines (original line numbers), map, ov (Map overrides), opt}
-  // ctx: {sup, supState, pEndN (yyyymmdd), period, minHsn}
   function build(ds, ctx) {
-    const T = TYPES[ds.type], cols = T.cols, NC = cols.length, R = ds.rows.length, ix = T.ix;
+    const type = ds.type, T = TYPES[type], cols = T.cols, NC = cols.length, R = ds.rows.length, ix = T.ix;
     const cells = new Array(R), flags = new Uint8Array(R * NC), msgs = new Map(), opt = ds.opt, ov = ds.ov;
     const colIdx = cols.map(c => ds.map[c.k] == null ? -1 : ds.map[c.k]);
     const mark = (r, c, lvl, m) => { const k = r * NC + c; if (lvl > flags[k]) flags[k] = lvl; const o = msgs.get(k); msgs.set(k, o ? o + "\n" + m : m); };
     const blanks = new Uint32Array(NC);
-    const nums = ds.type === "hsn" ? new Float64Array(R * NC) : null;
-    const docs = new Map(), hsnSeen = new Map();
+    const nums = new Float64Array(R * NC);
+    const docs = new Map(), hsnSeen = new Map(), firstRows = [], noGstin = [], notB2cl = new Set(), dupGroups = new Map();
     const sup = ctx.sup, supState = ctx.supState;
+    const neg = type === "hsn" || type === "b2cs";
 
     for (let r = 0; r < R; r++) {
       const src = ds.rows[r], out = new Array(NC);
+      let typBlank = false;
       for (let c = 0; c < NC; c++) {
         const key = r * NC + c;
         let raw = ov.has(key) ? ov.get(key) : colIdx[c] < 0 ? "" : src[colIdx[c]];
@@ -574,7 +707,7 @@ const ENG = (() => {
         switch (col.kind) {
           case "gstin": {
             v = t.toUpperCase().replace(/\s+/g, "");
-            if (!v) { err("Required"); break; }
+            if (!v) { err("Required: recipient GSTIN is blank"); if (type === "b2b") noGstin.push(r); break; }
             fixed("Made upper-case / removed spaces");
             const e = gstinError(v); if (e) err(e); else if (v === sup) err("This is your own GSTIN");
             break; }
@@ -586,50 +719,50 @@ const ENG = (() => {
           case "name":
             v = t.replace(/\s+/g, " ");
             if (!v && opt.name) { v = opt.name; mark(r, c, 1, "Filled with your choice"); }
-            else if (v.length > 99) warn("Very long name");
             break;
           case "docno":
             if (!v) { err("Required"); break; }
             { const e = docNoError(v); if (e) err(e); }
             break;
-          case "date": {
-            if (!t) { err("Required"); break; }
+          case "date": case "odate": {
+            if (!t) { if (col.kind === "date") err("Required"); break; }
             const d = date(t);
             if (!d) { err(`"${t}" is not a valid date. Use dd-mmm-yyyy, e.g. 05-Nov-2026`); break; }
             v = d.disp; fixed(`Date format fixed from "${t}"`);
-            if (ctx.pEndN && d.n > ctx.pEndN) err(`Date is after ${ctx.period}, the return period`);
+            if (col.kind === "date" && ctx.pEndN && d.n > ctx.pEndN) err(`Date is after ${ctx.period}, the return period`);
             break; }
           case "amt": case "amt0": case "qty": {
             if (!t) {
-              if (col.kind === "amt0" && opt.zero && opt.zero[col.k]) { v = "0"; mark(r, c, 1, "Blank filled with 0 (your choice)"); }
+              if (col.kind === "amt0" && opt.zero && opt.zero[col.k]) { v = "0"; mark(r, c, 1, colIdx[c] < 0 ? "Column was missing: filled with 0" : "Blank filled with 0 (your choice)"); }
               else if (col.need) { err("Required: this cell is blank"); break; }
               else break;
             }
             const n = num(v);
             if (Number.isNaN(n)) { err(`"${t}" is not a number`); break; }
             v = fmtNum(n); if (t !== "" && v !== t) fixed("Number cleaned (commas/₹ removed)");
-            if (n < 0) { if (ds.type === "hsn") warn("Negative amount"); else err("Cannot be negative"); }
-            if (nums) nums[r * NC + c] = n;
+            if (n < 0) { if (neg) warn("Negative amount"); else err("Cannot be negative"); }
+            nums[r * NC + c] = n;
             break; }
           case "rate": {
             if (!t) { err("Required"); break; }
             const n = num(t.replace("%", ""));
-            if (Number.isNaN(n) || n == null) { err(`"${t}" is not a number`); break; }
+            if (n == null || Number.isNaN(n)) { err(`"${t}" is not a number`); break; }
             const n2 = n > 0 && n < 1 && RATES.includes(r2(n * 100)) ? r2(n * 100) : n;
             v = fmtNum(n2); if (v !== t) fixed();
             if (!RATES.includes(n2)) err(`${v}% is not a GST rate (${RATES.join(", ")})`);
-            if (nums) nums[r * NC + c] = n2;
+            nums[r * NC + c] = n2;
             break; }
           case "pos": {
             if (!t) {
-              const g = out[ix.ctin];
+              const g = ix.ctin != null ? out[ix.ctin] : "";
               if (g && !gstinError(g)) { v = posDisp(g.slice(0, 2)); mark(r, c, 1, "Filled from the recipient GSTIN"); }
-              else err("Blank, and the GSTIN is not valid to fill it from");
+              else err(ix.ctin != null ? "Blank, and the GSTIN is not valid to fill it from" : "Required: choose the state, e.g. 07-Delhi");
               break;
             }
             const p = posCode(t);
             if (!p) { err(`"${t}" is not a state. Use the format 07-Delhi`); break; }
             v = posDisp(p); fixed("Written as code-state");
+            if (type === "b2cl" && supState && p === supState) { err("Within your own state: B2C large is only for inter-state sales. Move to B2C small"); notB2cl.add(r); }
             break; }
           case "yn": {
             if (!t) { v = opt.rc || "N"; mark(r, c, 1, `Blank filled with ${v} (your choice)`); break; }
@@ -654,6 +787,54 @@ const ENG = (() => {
             const n = norm(t);
             v = /^(c|cn|cr|credit|creditnote)$/.test(n) ? "C" : /^(d|dn|dr|debit|debitnote)$/.test(n) ? "D" : null;
             if (!v) { v = t; err("Use C (credit note) or D (debit note)"); } else fixed();
+            break; }
+          case "b2ctyp": {
+            if (!t) { typBlank = true; break; }
+            const n = norm(t);
+            v = /^(e|ecom|ecommerce|ecommerceoperator)$/.test(n) ? "E" : /^(oe|other|others|nonecom|nonecommerce)$/.test(n) ? "OE" : null;
+            if (!v) { v = t; err("Use OE (normal sale) or E (through an e-commerce operator)"); } else fixed();
+            break; }
+          case "exptyp": {
+            if (!t) { v = opt.exp || "WPAY"; mark(r, c, 1, colIdx[c] < 0 ? `Column was missing: filled with ${v} (your choice)` : `Blank filled with ${v} (your choice)`); break; }
+            const n = norm(t);
+            v = n === "wpay" || (n.includes("with") && !n.includes("without")) ? "WPAY" : n === "wopay" || n.includes("without") || n.includes("lut") || n.includes("bond") ? "WOPAY" : null;
+            if (!v) { v = t; err("Use WPAY (with payment of tax) or WOPAY (without, under LUT/bond)"); } else fixed();
+            break; }
+          case "port":
+            if (!t) break;
+            v = t.toUpperCase().replace(/\s+/g, ""); fixed();
+            if (!/^[A-Z0-9]{6}$/.test(v)) err("Port code must be 6 letters/digits, e.g. INNSA1");
+            break;
+          case "sbnum":
+            if (!t) break;
+            v = t.replace(/\s+/g, ""); fixed();
+            if (!/^\d{3,7}$/.test(v)) err("Shipping bill number must be 3 to 7 digits");
+            break;
+          case "nature": {
+            if (!t) { err("Required"); break; }
+            const l = nature(t); if (!l) { err("Not a GST document type. Open the cell to pick one"); break; }
+            v = l; fixed("Written as the official document type");
+            break; }
+          case "serial":
+            if (!t) { err("Required"); break; }
+            if (t.length > 16) err(`Too long: ${t.length} characters, the limit is 16`);
+            break;
+          case "cnt": {
+            if (!t) {
+              const n = serialCount(out[ix.from], out[ix.to]);
+              if (n != null) { v = String(n); mark(r, c, 1, colIdx[c] < 0 ? `Column was missing: counted ${n} from the serial range` : `Blank: counted ${n} from the serial range`); nums[r * NC + c] = n; }
+              else err("Required: the serial range can't be counted automatically");
+              break;
+            }
+            const n = num(t); if (n == null || Number.isNaN(n) || n < 0 || n % 1) { err("Must be a whole number"); break; }
+            v = String(n); fixed(); nums[r * NC + c] = n;
+            const sc = serialCount(out[ix.from], out[ix.to]);
+            if (sc != null && sc !== n) warn(`The serial range has ${sc} numbers`);
+            break; }
+          case "cnt0": {
+            if (!t) { v = "0"; mark(r, c, 1, colIdx[c] < 0 ? "Column was missing: filled with 0" : "Blank filled with 0"); break; }
+            const n = num(t); if (n == null || Number.isNaN(n) || n < 0 || n % 1) { err("Must be a whole number"); break; }
+            v = String(n); fixed(); nums[r * NC + c] = n;
             break; }
           case "hsn": {
             if (!t) { err("Required"); break; }
@@ -682,65 +863,195 @@ const ENG = (() => {
         }
         out[c] = v;
       }
-      // quantity for services is always 0
-      if (ds.type === "hsn") {
-        const code = out[ix.hsn], qc = ix.qty;
-        if (code && code.startsWith("99") && out[qc] !== "0") { const k = r * NC + qc; flags[k] = 1; msgs.set(k, "Services (SAC 99…) report quantity 0"); out[qc] = "0"; nums[k] = 0; }
-      }
       cells[r] = out;
 
-      /* row-level checks */
-      if (ds.type === "hsn") {
+      /* ---- row-level checks ---- */
+      if (type === "b2cs") {
+        const ti = ix.typ, ei = ix.etin;
+        if (typBlank) { out[ti] = out[ei] ? "E" : "OE"; mark(r, ti, 1, out[ei] ? "Blank: E, because an e-commerce GSTIN is given" : "Blank: OE (normal sale)"); }
+        if (out[ti] === "E" && !out[ei]) mark(r, ei, 3, "Type E needs the e-commerce operator's GSTIN");
+        if (out[ti] === "OE" && out[ei]) mark(r, ti, 3, "An e-commerce GSTIN is given, so Type should be E");
+      }
+      if (type === "hsn") {
+        const code = out[ix.hsn], qc = ix.qty;
+        if (code && code.startsWith("99") && out[qc] !== "0") { const k = r * NC + qc; flags[k] = 1; msgs.set(k, "Services (SAC 99…) report quantity 0"); out[qc] = "0"; nums[k] = 0; }
         const g = k => nums[r * NC + ix[k]];
-        const tx = g("tx"), tax = g("ia") + g("ca") + g("sa"), rt = g("rt");
         const ok = k => flags[r * NC + ix[k]] < 3 && out[ix[k]] !== "";
+        const tx = g("tx"), tax = g("ia") + g("ca") + g("sa"), rt = g("rt");
         if (ok("tx") && ok("ia") && ok("ca") && ok("sa") && ok("rt")) {
           if (tx > 0) {
             const eff = tax / tx * 100;
             if (eff < rt - 0.5 - 1e-9 || eff > rt + 0.005) mark(r, ix.rt, 3, `Tax works out to ${eff.toFixed(2)}% of taxable value. For ${out[ix.rt]}% it must be between ${r2(Math.max(0, rt - 0.5))}% and ${out[ix.rt]}%`);
-          } else if (tax !== 0) mark(r, ix.tx, 3, "Taxable value is 0 but tax is not");
+          } else if (tax !== 0 && tx === 0) mark(r, ix.tx, 3, "Taxable value is 0 but tax is not");
           if (Math.abs(g("ca") - g("sa")) > 1) mark(r, ix.sa, 3, "Central tax and State/UT tax must be equal");
           else if (Math.abs(g("ca") - g("sa")) > 0.01) mark(r, ix.sa, 2, "Central and State/UT tax differ slightly");
           if (ok("tv") && g("tv") + 1 < tx) mark(r, ix.tv, 2, "Total value is less than taxable value");
         }
         if (out[ix.hsn] && out[ix.uqc] && out[ix.rt]) {
           const k = out[ix.hsn] + "|" + out[ix.uqc] + "|" + out[ix.rt], p = hsnSeen.get(k);
-          if (p != null) mark(r, ix.hsn, 2, `Same HSN, unit and rate as line ${ds.lines[p]}: both rows are added together in the JSON`); else hsnSeen.set(k, r);
+          if (p != null) { mark(r, ix.hsn, 2, `Same HSN, unit and rate as line ${ds.lines[p]}: use “Merge duplicate HSN rows”, or they are added together in the JSON`); dupGroups.get(k).push(r); }
+          else { hsnSeen.set(k, r); dupGroups.set(k, [r]); }
         }
-      } else {
+      } else if (DOC_TYPES.has(type)) {
         const no = out[ix.no];
         if (no && flags[r * NC + ix.no] < 3) {
           const key = no.toUpperCase(), p = docs.get(key);
           const n = k => { const x = num(out[ix[k]]); return x == null || Number.isNaN(x) ? 0 : x; };
-          const add = n("tx") * (1 + (out[ix.ityp] === "SEZ supplies without payment" ? 0 : n("rt") * (out[ix.diff] === "65" ? 0.65 : 1) / 100)) + n("cs");
-          if (!p) docs.set(key, {r, ctin: out[ix.ctin], dt: out[ix.dt], val: out[ix.val], sum: add, nt: out[ix.nt]});
+          const noTax = (ix.ityp != null && out[ix.ityp] === "SEZ supplies without payment") || (ix.et != null && out[ix.et] === "WOPAY");
+          const add = n("tx") * (1 + (noTax ? 0 : n("rt") * (ix.diff != null && out[ix.diff] === "65" ? 0.65 : 1) / 100)) + n("cs");
+          if (!p) { docs.set(key, {r, ctin: ix.ctin != null ? out[ix.ctin] : "", dt: out[ix.dt], val: out[ix.val], sum: add, nt: ix.nt != null ? out[ix.nt] : "", rows: [r]}); firstRows.push(r); }
           else {
-            const L = ds.lines[p.r];
-            if (p.ctin !== out[ix.ctin]) mark(r, ix.no, 3, `Number already used for GSTIN ${p.ctin} (line ${L})`);
+            const L = ds.lines[p.r]; p.rows.push(r);
+            if (ix.ctin != null && p.ctin !== out[ix.ctin]) mark(r, ix.no, 3, `Number already used for GSTIN ${p.ctin} (line ${L})`);
             else {
               if (p.dt !== out[ix.dt]) mark(r, ix.dt, 3, `Same number has date ${p.dt} on line ${L}`);
               if (p.val !== out[ix.val]) mark(r, ix.val, 3, `Same number has value ${p.val} on line ${L}`);
-              if (ds.type === "cdnr" && p.nt !== out[ix.nt]) mark(r, ix.nt, 3, `Same note is type ${p.nt} on line ${L}`);
+              if (type === "cdnr" && p.nt !== out[ix.nt]) mark(r, ix.nt, 3, `Same note is type ${p.nt} on line ${L}`);
               p.sum += add;
             }
           }
         }
+        if (type === "exp" && out[ix.sbd] && out[ix.dt]) { const a = date(out[ix.sbd]), b = date(out[ix.dt]); if (a && b && a.n < b.n) mark(r, ix.sbd, 2, "Shipping bill date is before the invoice date"); }
+      } else if (type === "docs") {
+        const tot = nums[r * NC + ix.tot], can = nums[r * NC + ix.can];
+        if (flags[r * NC + ix.tot] < 3 && flags[r * NC + ix.can] < 3 && can > tot) mark(r, ix.can, 3, "Cancelled is more than the total");
       }
     }
-    if (ds.type !== "hsn") for (const p of docs.values()) {
+    if (DOC_TYPES.has(type)) for (const p of docs.values()) {
       const v = num(p.val);
-      if (v != null && !Number.isNaN(v) && Math.abs(v - p.sum) > 1) mark(p.r, ix.val, 2, `Taxable + tax + cess = ${r2(p.sum)}, differs by ${r2(v - p.sum)} (fine if round-off or other charges)`);
+      if (v != null && !Number.isNaN(v)) {
+        if (Math.abs(v - p.sum) > 1) mark(p.r, ix.val, 2, `Taxable + tax + cess = ${r2(p.sum)}, differs by ${r2(v - p.sum)} (fine if round-off or other charges)`);
+        if (type === "b2cl" && v <= B2CL_LIMIT) { mark(p.r, ix.val, 3, "B2C large needs an invoice value above ₹1,00,000. Move to B2C small"); p.rows.forEach(x => notB2cl.add(x)); }
+      }
     }
-    let err = 0, warn = 0, fix = 0;
-    const errRows = [], fixRows = [];
+    const dups = [...dupGroups].filter(([, rs]) => rs.length > 1).map(([key, rows]) => ({key, rows}));
+    const res = {cells, flags, msgs, NC, nums, blanks, firstRows, docCount: DOC_TYPES.has(type) ? docs.size : R, dups,
+      moves: {noGstin, notB2cl: [...notB2cl].sort((a, b) => a - b)}};
+    if (type === "cdnr") { const k = new Set(cells.map(x => x[ix.nt]).filter(x => x === "C" || x === "D")); res.sub = k.size === 2 ? "CN + DN" : k.has("D") ? "DN" : k.size ? "CN" : ""; }
+    return count(res);
+  }
+  function count(res) {
+    const {flags, NC} = res, R = res.cells.length;
+    let err = 0, warn = 0, fix = 0; const errRows = [], fixRows = [];
     for (let r = 0; r < R; r++) {
       let e = 0, f = 0;
       for (let c = 0; c < NC; c++) { const x = flags[r * NC + c]; if (x === 3) { e = 1; err++; } else if (x === 2) warn++; else if (x === 1) { f = 1; fix++; } }
       if (e) errRows.push(r); if (f) fixRows.push(r);
     }
-    const kinds = ds.type === "cdnr" ? new Set(cells.map(x => x[ix.nt]).filter(x => x === "C" || x === "D")) : null;
-    const sub = kinds ? (kinds.size === 2 ? "CN + DN" : kinds.has("D") ? "DN" : kinds.size ? "CN" : "") : "";
-    return {cells, flags, msgs, NC, errCells: err, warnCells: warn, fixCells: fix, errRows, fixRows, blanks, docCount: ds.type === "hsn" ? R : docs.size, sub};
+    return Object.assign(res, {errCells: err, warnCells: warn, fixCells: fix, errRows, fixRows});
+  }
+  // invoice numbers must be unique across B2B, B2C large and Exports files
+  function crossCheck(list) {
+    const seen = new Map(), touched = new Set();
+    for (const {ds, res} of list) {
+      if (!["b2b", "b2cl", "exp"].includes(ds.type)) continue;
+      const c = TYPES[ds.type].ix.no;
+      for (const r of res.firstRows) {
+        const key = res.cells[r][c].toUpperCase(), p = seen.get(key);
+        if (p && p.ds !== ds) { const k = r * res.NC + c; res.flags[k] = 3; const m = `Same invoice number is in ${p.ds.name}, line ${p.ds.lines[p.r]}`; const o = res.msgs.get(k); res.msgs.set(k, o ? o + "\n" + m : m); touched.add(res); }
+        else if (!p) seen.set(key, {ds, r});
+      }
+    }
+    touched.forEach(count);
+  }
+
+  /* ---------- suggestions for one cell ---------- */
+  function suggest(ds, res, r, c, ctx) {
+    const T = TYPES[ds.type], col = T.cols[c], ix = T.ix, row = res.cells[r], v = String(row[c] == null ? "" : row[c]), out = [], seen = new Set();
+    const add = (val, why) => { val = String(val); if (seen.has(val) || val === v || out.length >= 6) return; seen.add(val); out.push({v: val, why}); };
+    const n = k => { if (ix[k] == null) return null; const x = num(row[ix[k]]); return x == null || Number.isNaN(x) ? null : x; };
+    const nearRates = x => RATES.slice().sort((a, b) => Math.abs(a - x) - Math.abs(b - x)).slice(0, 2);
+    const sameDoc = () => { if (ix.no == null) return [r]; const no = row[ix.no]; const rs = []; res.cells.forEach((rr, i) => { if (rr[ix.no] === no) rs.push(i); }); return rs; };
+    switch (col.kind) {
+      case "gstin": case "etin": {
+        const g = v.toUpperCase();
+        if (g.length === 15) { const e = gstinError(g), m = e && e.match(/should be ([0-9A-Z])/); if (m) add(g.slice(0, 14) + m[1], "Same GSTIN with the correct check digit"); }
+        if (ix.name != null && row[ix.name]) for (const rr of res.cells) if (rr[ix.name] === row[ix.name] && rr[c] && rr[c] !== g && !gstinError(rr[c])) { add(rr[c], `Used for “${row[ix.name]}” on another row`); break; }
+        const cnt = new Map(); for (const rr of res.cells) { const x = rr[c]; if (x && x !== g && !gstinError(x)) cnt.set(x, (cnt.get(x) || 0) + 1); }
+        [...cnt].map(([x, k]) => [g ? lev(g, x) : 99, x, k]).filter(a => a[0] <= 3).sort((a, b) => a[0] - b[0] || b[2] - a[2]).slice(0, 3)
+          .forEach(([d, x, k]) => add(x, `Used on ${k} other row${k > 1 ? "s" : ""} (${d} character${d > 1 ? "s" : ""} different)`));
+        break; }
+      case "hsn": {
+        if (/^\d+$/.test(v)) hsnSuggest(v).forEach(s => add(s.code, `${s.why} · ${s.desc.slice(0, 80)}`));
+        if (ix.desc != null) hsnByDesc(row[ix.desc], Math.max(4, ctx.minHsn || 4)).forEach(s => add(s.code, `${s.why} · ${s.desc.slice(0, 80)}`));
+        break; }
+      case "desc": { const code = row[ix.hsn]; if (M && code && M[code]) add(M[code], "Official description of this HSN"); break; }
+      case "date": case "odate": {
+        const p = dateParts(v);
+        if (p) {
+          const [d, m, y] = p, yy = y < 100 ? y + 2000 : y;
+          if (m >= 1 && m <= 12) { const last = new Date(yy, m, 0).getDate(); if (d > last) { const x = mkDate(last, m, yy); if (x) add(x.disp, "Last day of that month"); } }
+          if (d <= 12 && m > 12) { const x = mkDate(m, d, yy); if (x) add(x.disp, "Day and month swapped"); }
+          const x = mkDate(d, m, yy); if (x && ctx.pEndN && x.n > ctx.pEndN) { /* after period: no safe guess */ }
+        }
+        if (ix.dt != null && c === ix.dt && ix.no != null) { for (const i of sameDoc()) { const x = res.cells[i][c]; if (i !== r && date(x)) { add(x, "Date on the other rows of this invoice"); break; } } }
+        break; }
+      case "pos": {
+        if (ix.ctin != null && row[ix.ctin] && !gstinError(row[ix.ctin])) add(posDisp(row[ix.ctin].slice(0, 2)), "State of the recipient GSTIN");
+        const nv = norm(v.replace(/^\d+\s*-?\s*/, ""));
+        if (nv) Object.keys(STATES).map(k => [lev(nv, norm(STATES[k])), k]).filter(a => a[0] <= 3).sort((a, b) => a[0] - b[0]).slice(0, 3).forEach(([, k]) => add(posDisp(k), "Closest state name"));
+        break; }
+      case "uqc": {
+        const nv = norm(v.split("-")[0]);
+        if (nv) UQCS.map(u => [Math.min(lev(nv, norm(u.split("-")[0])), lev(norm(v), norm(u))), u]).sort((a, b) => a[0] - b[0]).slice(0, 4).forEach(([, u]) => add(u, "Closest GST unit"));
+        break; }
+      case "rate": {
+        const close = (eff, why) => nearRates(eff).filter(x => x >= eff - 0.02 && x - eff <= 0.5).forEach(x => add(fmtNum(x), why));
+        if (ds.type === "hsn") { const tx = n("tx"), tax = (n("ia") || 0) + (n("ca") || 0) + (n("sa") || 0); if (tx > 0) { const eff = tax / tx * 100; close(eff, `Tax on this row works out to ${eff.toFixed(2)}%`); } }
+        else if (sameDoc().length === 1 && n("val") && n("tx") > 0) { const f = ix.diff != null && row[ix.diff] === "65" ? 0.65 : 1, eff = (n("val") - n("tx") - (n("cs") || 0)) / n("tx") * 100 / f; nearRates(eff).filter(x => Math.abs(x - eff) <= 0.5).forEach(x => add(fmtNum(x), `Invoice value vs taxable value gives ${eff.toFixed(2)}%`)); }
+        const x = num(v.replace("%", "")); if (x != null && !Number.isNaN(x) && !RATES.includes(x)) nearRates(x).forEach(y => add(fmtNum(y), "Nearest GST rate"));
+        break; }
+      case "amt": case "amt0": case "qty": {
+        if (ds.type === "hsn") {
+          const tx = n("tx"), rt = n("rt"), ia = n("ia") || 0, ca = n("ca") || 0, sa = n("sa") || 0, cs = n("cs") || 0;
+          if (["ia", "ca", "sa"].includes(col.k) && tx != null && rt != null && RATES.includes(rt)) {
+            const t = tx * rt / 100;
+            if (col.k === "ia") { add(fmtNum(t - ca - sa), `Makes the row total ${rt}% of taxable value`); if (!ca && !sa) add(fmtNum(t), `${rt}% of taxable value (inter-state)`); }
+            else { add(fmtNum((t - ia) / 2), `Makes the row total ${rt}% (CGST = SGST)`); if (!ia) add(fmtNum(t / 2), `Half of ${rt}% of taxable value (intra-state)`); }
+          }
+          if (col.k === "tx" && rt > 0) add(fmtNum((ia + ca + sa) / rt * 100), `Tax ÷ ${rt}%`);
+          if (col.k === "tv" && tx != null) add(fmtNum(tx + ia + ca + sa + cs), "Taxable + tax + cess");
+        } else {
+          if (col.k === "val") { let s = 0; for (const i of sameDoc()) { const rr = res.cells[i], tx = num(rr[ix.tx]) || 0, rt = num(rr[ix.rt]) || 0, cs = num(rr[ix.cs]) || 0; const f = ix.diff != null && rr[ix.diff] === "65" ? 0.65 : 1; const noTax = (ix.ityp != null && rr[ix.ityp] === "SEZ supplies without payment") || (ix.et != null && rr[ix.et] === "WOPAY"); s += tx + (noTax ? 0 : tx * rt / 100 * f) + cs; } if (s) add(fmtNum(s), "Taxable + tax + cess of this invoice"); add(fmtNum(Math.round(s)), "Same, rounded to the rupee"); }
+          if (col.k === "tx" && sameDoc().length === 1 && n("val") && n("rt") != null) add(fmtNum((n("val") - (n("cs") || 0)) / (1 + n("rt") / 100)), "From invoice value and rate");
+        }
+        if (col.kind === "amt0") add("0", "No amount");
+        break; }
+      case "docno": { const cl = v.replace(/\s+/g, "").replace(/[^0-9A-Za-z/-]/g, "-").replace(/-+/g, "-"); if (cl && !docNoError(cl)) add(cl, "Spaces and symbols removed"); break; }
+      case "ntty": add("C", "Credit note"); add("D", "Debit note"); break;
+      case "yn": add("N", "No"); add("Y", "Yes"); break;
+      case "diff": add("", "Normal rate"); add("65", "65% of the rate"); break;
+      case "ityp": ITYPES.forEach(([l]) => add(l, "")); break;
+      case "exptyp": add("WPAY", "With payment of IGST"); add("WOPAY", "Without payment (LUT/bond)"); break;
+      case "b2ctyp": add("OE", "Normal sale"); add("E", "Through an e-commerce operator"); break;
+      case "nature": { const nv = norm(v); NATURES.map(x => [nv ? lev(nv, norm(x).slice(0, nv.length + 3)) : 0, x]).sort((a, b) => a[0] - b[0]).slice(0, 4).forEach(([, x]) => add(x, "")); break; }
+      case "cnt": { const sc = serialCount(row[ix.from], row[ix.to]); if (sc != null) add(String(sc), "Counted from the serial range"); break; }
+      case "port": add(v.toUpperCase().replace(/\s+/g, ""), "Upper-case, no spaces"); break;
+    }
+    return out;
+  }
+
+  /* ---------- merge duplicate HSN rows (same HSN + UQC + Rate) ---------- */
+  function mergeHSN(ds, res) {
+    const ix = TYPES.hsn.ix, NC = res.NC, numCols = ["qty", "tv", "tx", "ia", "ca", "sa", "cs"];
+    const lead = new Map(), skip = new Set(); let merged = 0, blocked = 0;
+    for (const g of res.dups) {
+      const bad = g.rows.some(r => numCols.concat(["hsn", "uqc", "rt"]).some(k => res.flags[r * NC + ix[k]] === 3));
+      if (bad) { blocked++; continue; }
+      lead.set(g.rows[0], g.rows); g.rows.slice(1).forEach(r => skip.add(r)); merged++;
+    }
+    const rows = [], lines = [];
+    res.cells.forEach((row, r) => {
+      if (skip.has(r)) return;
+      const grp = lead.get(r);
+      if (!grp) { rows.push(row.slice()); lines.push(ds.lines[r]); return; }
+      const o = row.slice();
+      for (const k of numCols) o[ix[k]] = fmtNum(grp.reduce((t, x) => t + res.nums[x * NC + ix[k]], 0));
+      const descs = [...new Set(grp.map(x => res.cells[x][ix.desc]).filter(Boolean))];
+      o[ix.desc] = descs.length > 1 ? descs.join(", ").slice(0, 200) : (descs[0] || "");
+      rows.push(o); lines.push(grp.map(x => ds.lines[x]).join("+"));
+    });
+    return {headers: TYPES.hsn.cols.map(c => c.h), rows, lines, merged, blocked, removed: skip.size};
   }
 
   /* ---------- JSON ---------- */
@@ -748,63 +1059,92 @@ const ENG = (() => {
     const json = {gstin: ctx.sup, fp: ctx.fp, version: "GST3.2.2", hash: "hash"};
     const tot = {};
     const T = k => (tot[k] ||= {docs: 0, tx: 0, ia: 0, ca: 0, sa: 0, cs: 0});
-    const B = new Map(), N = new Map(), H = {b2b: new Map(), b2c: new Map()};
+    const B = new Map(), N = new Map(), L = new Map(), X = new Map(), S = new Map(), H = {b2b: new Map(), b2c: new Map()}, D = new Map();
     for (const {ds, res} of list) {
       const ix = TYPES[ds.type].ix;
       for (const row of res.cells) {
-        const g = k => row[ix[k]], n = k => num(row[ix[k]]) || 0;
+        const g = k => ix[k] == null ? "" : row[ix[k]], n = k => num(g(k)) || 0;
         if (ds.type === "hsn") {
           const code = g("hsn"), u = g("uqc"), uc = u === "NA" ? "NA" : u.split("-")[0], rt = n("rt");
-          const m = H[ds.hsnTab === "b2c" ? "b2c" : "b2b"], key = code + "|" + uc + "|" + rt;
+          const tab = ds.hsnTab === "b2c" ? "b2c" : "b2b", m = H[tab], key = code + "|" + uc + "|" + rt;
           let e = m.get(key);
-          if (!e) { e = {hsn_sc: code, desc: (M && M[code]) || g("desc"), user: g("desc"), uqc: uc, qty: 0, rt, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0}; m.set(key, e); }
+          if (!e) { e = {hsn_sc: code, desc: (M && M[code]) || g("desc"), user: g("desc"), uqc: uc, qty: 0, rt, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0}; m.set(key, e); T("hsn_" + tab).docs++; }
           e.qty += n("qty"); e.txval += n("tx"); e.iamt += n("ia"); e.camt += n("ca"); e.samt += n("sa"); e.csamt += n("cs");
-          const t = T("hsn_" + (ds.hsnTab === "b2c" ? "b2c" : "b2b")); t.docs++; t.tx += n("tx"); t.ia += n("ia"); t.ca += n("ca"); t.sa += n("sa"); t.cs += n("cs");
+          const t = T("hsn_" + tab); t.tx += n("tx"); t.ia += n("ia"); t.ca += n("ca"); t.sa += n("sa"); t.cs += n("cs");
           continue;
         }
-        const note = ds.type === "cdnr", bucket = note ? N : B;
-        const ctin = g("ctin"), no = g("no"), key = ctin + "|" + no.toUpperCase();
-        const ity = itypeCode(g("ityp")), pos = g("pos").slice(0, 2);
-        const inter = pos !== ctx.supState || ["SEWP", "SEWOP", "CBW"].includes(ity);
-        const diff = g("diff") === "65" ? 0.65 : 1, rt = n("rt"), tx = n("tx"), cs = n("cs");
-        const tax = ity === "SEWOP" ? 0 : r2(tx * rt / 100 * diff);
-        let d = bucket.get(key);
-        const dj = (date(g("dt")) || {json: g("dt")}).json;
-        if (!d) {
-          d = note ? {ntty: g("nt"), nt_num: no, nt_dt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity}
-                   : {inum: no, idt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity};
-          if (diff !== 1) d.diff_percent = 0.65;
-          if (!note && g("etin")) d.etin = g("etin");
-          d._ctin = ctin; d._it = {}; d._inter = inter; bucket.set(key, d);
-          T(note ? "cdnr_" + g("nt") : "b2b").docs++;
+        if (ds.type === "docs") {
+          const dn = NATURES.indexOf(g("nat")) + 1; if (!dn) continue;
+          if (!D.has(dn)) D.set(dn, []);
+          const arr = D.get(dn), tot2 = n("tot"), can = n("can");
+          arr.push({num: arr.length + 1, from: g("from"), to: g("to"), totnum: tot2, cancel: can, net_issue: tot2 - can});
+          T("docs").docs++; continue;
         }
+        const rt = n("rt"), tx = n("tx"), cs = n("cs"), diff = g("diff") === "65" ? 0.65 : 1;
+        if (ds.type === "b2cs") {
+          const pos = g("pos").slice(0, 2), inter = pos !== ctx.supState, etin = g("etin"), typ = g("typ") || (etin ? "E" : "OE");
+          const key = [pos, rt, diff, etin, typ].join("|"); let e = S.get(key);
+          if (!e) { e = {sply_ty: inter ? "INTER" : "INTRA", rt, typ, etin, pos, diff, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0}; S.set(key, e); T("b2cs").docs++; }
+          const tax = r2(tx * rt / 100 * diff);
+          e.txval += tx; e.csamt += cs; if (inter) e.iamt += tax; else { e.camt += r2(tax / 2); e.samt += r2(tax / 2); }
+          const t = T("b2cs"); t.tx += tx; t.cs += cs; if (inter) t.ia += tax; else { t.ca += r2(tax / 2); t.sa += r2(tax / 2); }
+          continue;
+        }
+        const no = g("no"), key = (g("ctin") || "") + "|" + no.toUpperCase(), dj = (date(g("dt")) || {json: g("dt")}).json;
+        let bucket, d, inter = true, zero = false, tk;
+        if (ds.type === "b2b" || ds.type === "cdnr") {
+          const ity = itypeCode(g("ityp")), pos = g("pos").slice(0, 2);
+          inter = pos !== ctx.supState || ["SEWP", "SEWOP", "CBW"].includes(ity); zero = ity === "SEWOP";
+          bucket = ds.type === "b2b" ? B : N; tk = ds.type === "b2b" ? "b2b" : "cdnr_" + g("nt");
+          d = bucket.get(key);
+          if (!d) {
+            d = ds.type === "cdnr" ? {ntty: g("nt"), nt_num: no, nt_dt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity} : {inum: no, idt: dj, val: n("val"), pos, rchrg: g("rc") || "N", inv_typ: ity};
+            if (diff !== 1) d.diff_percent = 0.65;
+            if (ds.type === "b2b" && g("etin")) d.etin = g("etin");
+            d._g = g("ctin"); d._it = {}; d._inter = inter; bucket.set(key, d); T(tk).docs++;
+          }
+        } else if (ds.type === "b2cl") {
+          tk = "b2cl"; d = L.get(key);
+          if (!d) { d = {inum: no, idt: dj, val: n("val")}; if (diff !== 1) d.diff_percent = 0.65; d._g = g("pos").slice(0, 2); d._it = {}; d._inter = true; L.set(key, d); T(tk).docs++; }
+        } else if (ds.type === "exp") {
+          tk = "exp"; zero = g("et") === "WOPAY"; d = X.get(key);
+          if (!d) { d = {inum: no, idt: dj, val: n("val")}; if (g("port")) d.sbpcode = g("port"); if (g("sbn")) d.sbnum = g("sbn"); const sd = date(g("sbd")); if (sd) d.sbdt = sd.json; d._g = g("et"); d._it = {}; d._inter = true; d._exp = true; X.set(key, d); T(tk).docs++; }
+        }
+        const tax = zero ? 0 : r2(tx * rt / 100 * diff);
         const it = (d._it[rt] ||= {txval: 0, rt, iamt: 0, camt: 0, samt: 0, csamt: 0});
         it.txval += tx; it.csamt += cs;
         if (inter) it.iamt += tax; else { it.camt += r2(tax / 2); it.samt += r2(tax / 2); }
-        const t = T(note ? "cdnr_" + g("nt") : "b2b"); t.tx += tx; t.cs += cs;
-        if (inter) t.ia += tax; else { t.ca += r2(tax / 2); t.sa += r2(tax / 2); }
+        const t = T(tk); t.tx += tx; t.cs += cs; if (inter) t.ia += tax; else { t.ca += r2(tax / 2); t.sa += r2(tax / 2); }
       }
     }
     const items = d => Object.values(d._it).map(x => {
+      if (d._exp) return {txval: r2(x.txval), rt: x.rt, iamt: r2(x.iamt), csamt: r2(x.csamt)};
       const det = {txval: r2(x.txval), rt: x.rt};
       if (d._inter) det.iamt = r2(x.iamt); else { det.camt = r2(x.camt); det.samt = r2(x.samt); }
       det.csamt = r2(x.csamt);
       return {num: Math.round(x.rt * 100) + 1, itm_det: det};
     });
-    const group = (m, key) => {
+    const group = (m, gk, key) => {
       const g = new Map();
-      for (const d of m.values()) { if (!g.has(d._ctin)) g.set(d._ctin, []); const {_ctin, _it, _inter, ...o} = d; o.val = r2(o.val); o.itms = items(d); g.get(d._ctin).push(o); }
-      return [...g].map(([ctin, arr]) => ({ctin, [key]: arr}));
+      for (const d of m.values()) { if (!g.has(d._g)) g.set(d._g, []); const {_g, _it, _inter, _exp, ...o} = d; o.val = r2(o.val); o.itms = items(d); g.get(d._g).push(o); }
+      return [...g].map(([k, arr]) => ({[gk]: k, [key]: arr}));
     };
-    if (B.size) json.b2b = group(B, "inv");
-    if (N.size) json.cdnr = group(N, "nt");
+    if (B.size) json.b2b = group(B, "ctin", "inv");
+    if (L.size) json.b2cl = group(L, "pos", "inv");
+    if (S.size) json.b2cs = [...S.values()].map(e => {
+      const o = {sply_ty: e.sply_ty, rt: e.rt, typ: e.typ}; if (e.etin) o.etin = e.etin;
+      o.pos = e.pos; if (e.diff !== 1) o.diff_percent = 0.65; o.txval = r2(e.txval);
+      if (e.sply_ty === "INTER") o.iamt = r2(e.iamt); else { o.camt = r2(e.camt); o.samt = r2(e.samt); }
+      o.csamt = r2(e.csamt); return o; });
+    if (N.size) json.cdnr = group(N, "ctin", "nt");
+    if (X.size) json.exp = group(X, "exp_typ", "inv");
     const hl = m => [...m.values()].map((e, i) => {
       const o = {hsn_sc: e.hsn_sc, num: i + 1, desc: e.desc};
       if (e.user && e.user !== e.desc) o.user_desc = e.user;
-      Object.assign(o, {uqc: e.uqc, qty: r2(e.qty), rt: e.rt, txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt), csamt: r2(e.csamt)});
-      return o;
+      return Object.assign(o, {uqc: e.uqc, qty: r2(e.qty), rt: e.rt, txval: r2(e.txval), iamt: r2(e.iamt), camt: r2(e.camt), samt: r2(e.samt), csamt: r2(e.csamt)});
     });
     if (H.b2b.size || H.b2c.size) { json.hsn = {hsn_b2b: hl(H.b2b)}; if (H.b2c.size) json.hsn.hsn_b2c = hl(H.b2c); }
+    if (D.size) json.doc_issue = {doc_det: [...D].sort((a, b) => a[0] - b[0]).map(([doc_num, docs]) => ({doc_num, docs}))};
     for (const k in tot) for (const m of ["tx", "ia", "ca", "sa", "cs"]) tot[k][m] = r2(tot[k][m]);
     return {json, tot};
   }
@@ -816,7 +1156,7 @@ const ENG = (() => {
     return lines.join("\r\n") + "\r\n";
   }
 
-  return {STATES, RATES, ITYPES, UQCS, TYPES, norm, num, date, gstinError, posCode, posDisp, parseCSV, findHeader, matchHeaders, detect, build, toJSON, toCSV, setMaster, hasMaster, hsnSuggest, heading, master: () => M};
+  return {STATES, RATES, ITYPES, NATURES, UQCS, TYPES, B2CL_LIMIT, norm, num, date, gstinError, posCode, posDisp, parseCSV, findHeader, matchHeaders, closestHeader, detect, build, count, crossCheck, suggest, mergeHSN, toJSON, toCSV, setMaster, hasMaster, hsnSuggest, heading, master: () => M};
 })();
 if (typeof module !== "undefined") module.exports = ENG;
 
@@ -834,13 +1174,26 @@ const SAMPLES = {
 "CNDN November.csv": `GSTIN/UIN of Recipient,Receiver Name,Note Number,Note Date,Note Type,Place Of Supply,Reverse Charge,Note Supply Type,Note Value,Applicable % of Tax Rate,Rate,Taxable Value,Cess Amount
 07AGHPK3318C1ZT,,BE/CRN/020,05-Nov-26,C,07-Delhi,N,Regular B2B,52121,,18,44170,0
 09AACCV7731P1ZM,,BE/CRN/021,29-Nov-26,Debit Note,09-Uttar Pradesh,N,Regular B2B,216054,,18,183096.72,0`,
+"B2C sales November.csv": `Invoice Number,Invoice date,Invoice Value,Place Of Supply,Rate,Taxable Value,Cess Amount
+BE/2026-2027/501,06-Nov-26,141600,09-Uttar Pradesh,18,120000,0
+BE/2026-2027/502,08-Nov-26,118000,06-Haryana,18,100000,0
+BE/2026-2027/503,10-Nov-26,23600,07-Delhi,18,20000,0
+BE/2026-2027/504,15-Nov-26,59000,06-Haryana,18,50000,0`,
+"Exports November.csv": `Export Type,Invoice Number,Invoice date,Invoice Value,Port Code,Shipping Bill Number,Shipping Bill Date,Rate,Taxable Value
+WOPAY,BE/EXP/014,18-Nov-26,850000,INNSA1,4521873,20-Nov-26,18,850000
+With payment,BE/EXP/015,25-Nov-26,236000,INDEL4,4529910,26-Nov-26,18,200000`,
+"Documents November.csv": `Nature of Document,Sr. No. From,Sr. No. To,Total Number,Cancelled
+Invoices for outward supply,BE/2026-2027/388,BE/2026-2027/406,,1
+Credit Note,BE/CRN/020,BE/CRN/021,2,
+debit note,BE/DBN/007,BE/DBN/007,1,0`,
 "HSN November.csv": `HSN,Description,UQC,Total Quantity,Total Value,Taxabel Value,Integrated Tax Amount,Central Tax Amount,State/UT Tax Amount,Cess Amount,Rate
 73211190,Gas Cock,KGS-KILOGRAMS,525.35,512668.05,434464.45,0,39101.8,39101.8,0,18
 73211190,L.P.G Stove Part,PCS-PIECES,48402,4580684.27,3881935.76,299121.85,199813.33,199813.33,0,18
 73211191,Burner,PCS,1200,94400,80000,14400,0,0,0,18
 84818030,Valve,NOS,300,59000,50000,0,4000,4000,0,18
 73219000,,PCS-PIECES,150,17700,15000,2700,0,0,0,18
-998719,Repair services,PCS,4,11800,10000,1800,0,0,0,18`
+998719,Repair services,PCS,4,11800,10000,1800,0,0,0,18
+73219000,Stove parts,PCS,50,5900,5000,900,0,0,0,18`
 };
 if (typeof module !== "undefined") module.exports = {SAMPLES, SAMPLE_GSTIN};
 
@@ -850,7 +1203,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp
 const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const cnt = n => Number(n).toLocaleString("en-IN");
 const store = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
-const T = ENG.TYPES, TYPE_NAMES = {b2b: "B2B", cdnr: "CN / DN", hsn: "HSN"};
+const T = ENG.TYPES, TYPE_NAMES = {}; for (const k in T) TYPE_NAMES[k] = T[k].short;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 let D = [], seq = 0, act = null, sample = false, DL, out = null, sel = -1;
 if (window.claude && window.claude.use) window.claude.use("downloads").then(d => DL = d, () => DL = null);
@@ -908,18 +1261,28 @@ function sheetRows(X, ws) {
   }
   return rows;
 }
-function addTable(name, all) {
+function makeDs(name, headers, rows, lines, det, extra) {
+  const ds = Object.assign({id: ++seq, name, headers, rows, lines, type: det.type, why: det.why, ov: new Map(), view: "all", undo: [],
+    hsnTab: /b2c(?![a-z])/i.test(name) ? "b2c" : "b2b",
+    opt: {name: "", rc: "N", diff: "", ityp: "Regular B2B", etin: "", exp: "WPAY", zero: {}}, nameMode: "blank", etinMode: "blank"}, extra || {});
+  remap(ds); D.push(ds); if (!act) act = ds.id;
+  return ds;
+}
+function addTable(name, all, sheet, file) {
   const h = ENG.findHeader(all);
   if (h < 0) return false;
-  const headers = all[h].map(x => String(x).trim()), det = ENG.detect(headers);
+  const headers = all[h].map(x => String(x).trim());
   const rows = [], lines = [];
   for (let i = h + 1; i < all.length; i++) { const r = all[i]; if (r.length && r.some(x => String(x).trim() !== "")) { rows.push(r); lines.push(i + 1); } }
-  const ds = {id: ++seq, name, headers, rows, lines, type: det.type, why: det.why, ov: new Map(), view: "all", hsnTab: /b2c(?![a-z])/i.test(name) ? "b2c" : "b2b",
-    opt: {name: "", rc: "N", diff: "", ityp: "Regular B2B", etin: "", zero: {}}, nameMode: "blank", etinMode: "blank"};
-  remap(ds); D.push(ds); if (!act) act = ds.id;
+  makeDs(name, headers, rows, lines, ENG.detect(headers, rows, ctx(), sheet, file || name));
   return true;
 }
-function remap(ds) { if (ds.type) { const m = ENG.matchHeaders(ds.headers, ds.type); ds.map = m.map; ds.how = m.how; } else { ds.map = {}; ds.how = {}; } }
+// match columns; columns that can be created get a sensible default (amount columns: 0)
+function remap(ds) {
+  if (!ds.type) { ds.map = {}; ds.how = {}; return; }
+  const m = ENG.matchHeaders(ds.headers, ds.type); ds.map = m.map; ds.how = m.how;
+  for (const c of T[ds.type].cols) if (c.kind === "amt0" && ds.map[c.k] == null) ds.opt.zero[c.k] = true;
+}
 async function takeFiles(list) {
   if (!list.length) return;
   if (sample) clearSample(false);
@@ -930,16 +1293,16 @@ async function takeFiles(list) {
         toast("Reading " + f.name + "…");
         const X = await loadXLSX(), wb = X.read(await f.arrayBuffer(), {type: "array"});
         let any = false;
-        for (const sn of wb.SheetNames) if (addTable(wb.SheetNames.length > 1 ? `${f.name} › ${sn}` : f.name, sheetRows(X, wb.Sheets[sn]))) { any = true; n++; }
+        for (const sn of wb.SheetNames) if (addTable(wb.SheetNames.length > 1 ? `${f.name} › ${sn}` : f.name, sheetRows(X, wb.Sheets[sn]), sn, f.name)) { any = true; n++; }
         if (!any) bad(f.name, "No sheet has a header row with GST column names.");
       } else {
-        if (addTable(f.name, ENG.parseCSV(await f.text()))) n++; else bad(f.name, "No header row with GST column names (like HSN, Note Number or Invoice Number) in the first 15 rows.");
+        if (addTable(f.name, ENG.parseCSV(await f.text()), null, f.name)) n++; else bad(f.name, "No header row with GST column names (like HSN, Invoice Number, Note Number or Nature of Document) in the first 15 rows.");
       }
     } catch (e) { bad(f.name, e.message || "Could not read this file."); }
   }
   const last = D[D.length - 1]; if (last) act = last.id;
   rebuildAll();
-  if (n) toast(`${n} table${n > 1 ? "s" : ""} checked in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  if (n) { const ms = performance.now() - t0; toast(`${n} table${n > 1 ? "s" : ""} checked in ${ms < 100 ? "under 0.1" : (ms / 1000).toFixed(1)} s`); }
 }
 const fails = [];
 function bad(name, msg) { fails.push({name, msg}); }
@@ -959,13 +1322,16 @@ function renderCards() {
   $("#cards").innerHTML = fails.map((f, i) => `<article class="card"><div class="hd"><span class="nm">${esc(f.name)}</span><button class="x" type="button" data-rmf="${i}" aria-label="Remove">×</button></div><div class="bd"><span><span class="tag bad">Not read</span> ${esc(f.msg)}</span></div></article>`).join("") +
   D.map(ds => {
     const cols = ds.type ? T[ds.type].cols : [];
-    const miss = cols.filter(c => c.req && ds.map[c.k] == null), guess = cols.filter(c => ds.how[c.k] === "guess");
+    const miss = cols.filter(c => c.req && !c.mk && ds.map[c.k] == null), guess = cols.filter(c => ds.how[c.k] === "guess");
+    const usedIdx = new Set(Object.values(ds.map));
     const label = ds.type ? (ds.type === "cdnr" && ds.res && ds.res.sub ? ds.res.sub : TYPE_NAMES[ds.type]) : "Unknown";
-    const opts = `<option value="">Choose type…</option>` + Object.keys(T).map(k => `<option value="${k}"${k === ds.type ? " selected" : ""}>${TYPE_NAMES[k]} · ${T[k].label}</option>`).join("");
+    const opts = `<option value="">Choose type…</option>` + Object.keys(T).map(k => `<option value="${k}"${k === ds.type ? " selected" : ""}>${T[k].label}</option>`).join("");
     const hopts = i => `<option value="${i}">${esc(ds.headers[i] || "Column " + (i + 1))}</option>`;
     const rowsT = cols.map(c => {
-      const i = ds.map[c.k], st = i == null ? (c.req ? `<span class="st miss">Missing</span>` : `<span class="st add">Will be added</span>`) : ds.how[c.k] === "guess" ? `<span class="st guess">Best guess</span>` : `<span class="st">✓</span>`;
-      const sel = `<select data-map="${ds.id}" data-k="${c.k}" aria-label="Your column for ${esc(c.h)}"><option value="">${c.req ? "— not in file —" : "— add empty column —"}</option>${ds.headers.map((h, j) => hopts(j)).join("").replace(`value="${i}"`, `value="${i}" selected`)}</select>`;
+      const i = ds.map[c.k];
+      let st = i == null ? (c.req && !c.mk ? `<span class="st miss">Missing</span>` : `<span class="st add">${c.mk ? "Auto-added" : "Will be added"}</span>`) : ds.how[c.k] === "guess" ? `<span class="st guess">Best guess</span>` : `<span class="st">✓</span>`;
+      if (i == null && c.req && !c.mk) { const j = ENG.closestHeader(ds.headers, ds.type, c.k, usedIdx); if (j != null) st += `<button class="use" type="button" data-use="${ds.id}" data-k="${c.k}" data-i="${j}">Use “${esc(ds.headers[j].slice(0, 18))}”?</button>`; }
+      const sel = `<select data-map="${ds.id}" data-k="${c.k}" aria-label="Your column for ${esc(c.h)}"><option value="">${c.req && !c.mk ? "— not in file —" : "— create this column —"}</option>${ds.headers.map((h, j) => hopts(j)).join("").replace(`value="${i}"`, `value="${i}" selected`)}</select>`;
       return `<tr><td>${esc(c.h)}${c.req ? " *" : ""}</td><td>${sel}</td><td>${st}</td></tr>`;
     }).join("");
     return `<article class="card"><div class="hd"><span class="nm">${esc(ds.name)}</span><button class="x" type="button" data-rm="${ds.id}" aria-label="Remove ${esc(ds.name)}">×</button></div>
@@ -974,10 +1340,12 @@ function renderCards() {
     ${ds.type ? `<details class="maps"${miss.length || guess.length ? " open" : ""}><summary>${miss.length ? `${miss.length} required column${miss.length > 1 ? "s" : ""} missing — pick from your columns` : guess.length ? `${guess.length} column name${guess.length > 1 ? "s" : ""} guessed — please check` : "All column names matched"}</summary>
     <table class="mt">${rowsT}</table></details>` : ""}</div></article>`;
   }).join("");
-  const done = D.length && D.every(d => d.type && T[d.type].cols.every(c => !c.req || d.map[c.k] != null));
+  const done = D.length && D.every(ready);
   $("#s2").className = done ? "done" : ""; $("#s2").textContent = done ? "Step 2 ✓" : "Step 2";
 }
 $("#cards").addEventListener("click", e => {
+  const u = e.target.closest("[data-use]");
+  if (u) { const ds = D.find(d => d.id === +u.dataset.use), i = +u.dataset.i; for (const x in ds.map) if (ds.map[x] === i) { delete ds.map[x]; delete ds.how[x]; } ds.map[u.dataset.k] = i; ds.how[u.dataset.k] = "exact"; act = ds.id; rebuildAll(); return; }
   const b = e.target.closest("[data-rm],[data-rmf]"); if (!b) return;
   if (b.dataset.rmf != null) fails.splice(+b.dataset.rmf, 1);
   else { D = D.filter(d => d.id !== +b.dataset.rm); if (act === +b.dataset.rm) act = D[0] ? D[0].id : null; }
@@ -985,20 +1353,79 @@ $("#cards").addEventListener("click", e => {
 });
 $("#cards").addEventListener("change", e => {
   const t = e.target, ds = D.find(d => d.id === +(t.dataset.type || t.dataset.tab || t.dataset.map)); if (!ds) return;
-  if (t.dataset.type) { ds.type = t.value || null; ds.why = "chosen by you"; ds.ov = new Map(); remap(ds); }
+  if (t.dataset.type) { ds.type = t.value || null; ds.why = "chosen by you"; ds.ov = new Map(); ds.opt.zero = {}; remap(ds); }
   else if (t.dataset.tab) ds.hsnTab = t.value;
   else { const k = t.dataset.k; if (t.value === "") delete ds.map[k]; else { for (const x in ds.map) if (ds.map[x] === +t.value) { delete ds.map[x]; delete ds.how[x]; } ds.map[k] = +t.value; } ds.how[k] = "exact"; }
   act = ds.id; rebuildAll();
 });
 
 /* ---------- build everything ---------- */
-function ready(ds) { return ds.type && T[ds.type].cols.every(c => !c.req || ds.map[c.k] != null); }
+function ready(ds) { return !!ds.type && T[ds.type].cols.every(c => !c.req || c.mk || ds.map[c.k] != null); }
 function rebuildAll() {
   const c = ctx();
   for (const ds of D) ds.res = ready(ds) ? ENG.build(ds, c) : null;
+  ENG.crossCheck(D.filter(d => d.res).map(ds => ({ds, res: ds.res})));
   renderCards(); renderTabs(); renderPanel(); renderOut();
 }
-function rebuildOne(ds) { ds.res = ENG.build(ds, ctx()); renderCards(); renderTabs(); renderPanel(true); renderOut(); }
+function rebuildOne(ds) { const c = ctx(); ds.res = ENG.build(ds, c); ENG.crossCheck(D.filter(d => d.res).map(d => ({ds: d, res: d.res}))); renderCards(); renderTabs(); renderPanel(true); renderOut(); }
+
+/* ---------- row operations: delete, move, merge (all can be undone) ---------- */
+function snap(ds, label, created) { ds.undo.push({label, rows: ds.rows, lines: ds.lines, ov: new Map(ds.ov), headers: ds.headers, map: Object.assign({}, ds.map), how: Object.assign({}, ds.how), zero: Object.assign({}, ds.opt.zero), created: created || []}); if (ds.undo.length > 20) ds.undo.shift(); }
+function undo(ds) {
+  const u = ds.undo.pop(); if (!u) return;
+  Object.assign(ds, {rows: u.rows, lines: u.lines, ov: u.ov, headers: u.headers, map: u.map, how: u.how}); ds.opt.zero = u.zero;
+  if (u.created.length) D = D.filter(d => !u.created.includes(d.id));
+  act = ds.id; rebuildAll(); toast("Undone: " + u.label);
+}
+function removeRows(ds, set) {
+  const NC = T[ds.type].cols.length, shift = new Int32Array(ds.rows.length + 1);
+  for (let r = 0, k = 0; r < ds.rows.length; r++) { shift[r] = k; if (set.has(r)) k++; }
+  const ov = new Map();
+  for (const [key, v] of ds.ov) { const r = Math.floor(key / NC), c = key % NC; if (!set.has(r)) ov.set((r - shift[r]) * NC + c, v); }
+  ds.rows = ds.rows.filter((_, r) => !set.has(r)); ds.lines = ds.lines.filter((_, r) => !set.has(r)); ds.ov = ov;
+}
+function deleteRow(ds, r) { const L = ds.lines[r]; snap(ds, `delete line ${L}`); removeRows(ds, new Set([r])); rebuildAll(); toast(`Line ${L} deleted. Undo is under Quick fixes.`); }
+// rows already cleaned by the check become a new file of another table type
+function moveRows(ds, rows, label) {
+  if (!rows.length) return;
+  const c = ctx(), R = ds.res, ix = T[ds.type].ix, headers = T[ds.type].cols.map(x => x.h), buckets = {b2cl: [], b2cs: []};
+  for (const r of rows) {
+    const v = ENG.num(R.cells[r][ix.val]), p = (R.cells[r][ix.pos] || "").slice(0, 2);
+    const big = v > ENG.B2CL_LIMIT && p !== c.supState;
+    buckets[ds.type === "b2cl" ? "b2cs" : big ? "b2cl" : "b2cs"].push(r);
+  }
+  const created = [];
+  for (const t of ["b2cl", "b2cs"]) {
+    const rs = buckets[t]; if (!rs.length) continue;
+    const nd = makeDs(`${ds.name.replace(/\.(csv|xlsx?|txt)$/i, "")} → ${T[t].short}`, headers, rs.map(r => R.cells[r].slice()), rs.map(r => ds.lines[r]), {type: t, why: `moved from ${ds.name}`});
+    created.push(nd.id);
+  }
+  snap(ds, label, created); removeRows(ds, new Set(rows));
+  rebuildAll();
+  toast(`${rows.length} row${rows.length > 1 ? "s" : ""} moved: ` + ["b2cl", "b2cs"].filter(t => buckets[t].length).map(t => `${buckets[t].length} to ${T[t].short}`).join(", "));
+}
+function mergeHSN(ds) {
+  const m = ENG.mergeHSN(ds, ds.res);
+  if (!m.merged) { toast(m.blocked ? "Fix the pink cells in the duplicate rows first, then merge" : "Nothing to merge"); return; }
+  snap(ds, "merge duplicate HSN rows");
+  Object.assign(ds, {headers: m.headers, rows: m.rows, lines: m.lines, ov: new Map()}); remap(ds);
+  rebuildAll();
+  toast(`${m.merged} HSN group${m.merged > 1 ? "s" : ""} merged, ${m.removed} row${m.removed > 1 ? "s" : ""} removed` + (m.blocked ? ` · ${m.blocked} group${m.blocked > 1 ? "s" : ""} need fixing first` : ""));
+}
+function quickHTML(ds) {
+  const R = ds.res, out = [], c = ctx();
+  if (ds.type === "b2b" && R.moves.noGstin.length) out.push(`<div class="qf"><div><b>${cnt(R.moves.noGstin.length)} row${R.moves.noGstin.length > 1 ? "s have" : " has"} no recipient GSTIN.</b> These are sales to unregistered buyers. Moving sorts them: inter-state invoices above ₹1,00,000 go to B2C large, the rest to B2C small.</div><button class="btn sm pri" type="button" data-q="b2c">Move to B2C</button></div>`);
+  if (ds.type === "b2cl" && R.moves.notB2cl.length) out.push(`<div class="qf"><div><b>${cnt(R.moves.notB2cl.length)} row${R.moves.notB2cl.length > 1 ? "s don't" : " doesn't"} qualify for B2C large</b> (invoice value ₹1,00,000 or less, or within your state ${c.supState ? esc(ENG.posDisp(c.supState)) : ""}). They belong in B2C small.</div><button class="btn sm pri" type="button" data-q="small">Move to B2C small</button></div>`);
+  if (ds.type === "hsn" && R.dups.length) {
+    const ix = T.hsn.ix, rows = R.dups.slice(0, 6).map(g => { const a = R.cells[g.rows[0]]; let q = 0, tx = 0; for (const r of g.rows) { q += R.nums[r * R.NC + ix.qty]; tx += R.nums[r * R.NC + ix.tx]; } return `<tr><td>${esc(a[ix.hsn])}</td><td>${esc(a[ix.uqc])}</td><td class="num">${esc(a[ix.rt])}%</td><td>${g.rows.map(r => esc(ds.lines[r])).join(", ")}</td><td class="num">${cnt(Math.round(q * 100) / 100)}</td><td class="num">${inr(tx)}</td></tr>`; }).join("");
+    const nr = R.dups.reduce((t, g) => t + g.rows.length, 0);
+    out.push(`<div class="qf col"><div><b>${cnt(R.dups.length)} HSN code${R.dups.length > 1 ? "s repeat" : " repeats"} on ${cnt(nr)} rows</b> with the same unit and rate. Merging adds up quantity, values and taxes into one row each and removes the extra rows. Same HSN with a different unit or rate stays separate, as GST requires.</div>
+      <div class="tw"><table class="t"><thead><tr><th>HSN</th><th>UQC</th><th class="num">Rate</th><th>Lines</th><th class="num">Merged qty</th><th class="num">Merged taxable</th></tr></thead><tbody>${rows}</tbody></table></div>${R.dups.length > 6 ? `<span class="mute">and ${cnt(R.dups.length - 6)} more</span>` : ""}<button class="btn sm pri" type="button" data-q="merge">Merge duplicate HSN rows</button></div>`);
+  }
+  const u = ds.undo[ds.undo.length - 1];
+  if (u) out.push(`<div class="qf"><div>Last change: ${esc(u.label)}.</div><button class="btn sm" type="button" data-q="undo">Undo</button></div>`);
+  return out.length ? `<div class="quick"><h3>Quick fixes</h3>${out.join("")}</div>` : "";
+}
 
 /* ---------- Step 3: tabs, choices, grid ---------- */
 function renderTabs() {
@@ -1018,8 +1445,12 @@ function choicesHTML(ds) {
   if (has("diff")) out.push(`<label>Applicable % of Tax Rate · ${miss("diff")}<select class="f" data-opt="diff"><option value="">Leave blank (normal rate)</option><option value="65"${ds.opt.diff === "65" ? " selected" : ""}>Fill 65</option></select></label>`);
   if (has("ityp")) out.push(`<label>${esc(T[ds.type].cols[ix.ityp].h)} · ${miss("ityp")}<select class="f" data-opt="ityp">${ENG.ITYPES.map(([l]) => `<option${ds.opt.ityp === l ? " selected" : ""}>${l}</option>`).join("")}</select></label>`);
   if (has("etin")) out.push(`<label>E-Commerce GSTIN · ${miss("etin")}<select class="f" data-opt="etinMode"><option value="blank">Leave blank</option><option value="fill"${ds.etinMode === "fill" ? " selected" : ""}>Fill with a GSTIN</option></select>${ds.etinMode === "fill" ? `<input class="f" data-opt="etin" value="${esc(ds.opt.etin)}" placeholder="E-commerce GSTIN" maxlength="15">` : ""}</label>`);
+  if (has("et")) out.push(`<label>Export Type · ${miss("et")}<select class="f" data-opt="exp"><option value="WPAY">WPAY — with payment of IGST</option><option value="WOPAY"${ds.opt.exp === "WOPAY" ? " selected" : ""}>WOPAY — without payment (LUT/bond)</option></select></label>`);
+  if (has("typ")) out.push(`<label>Type · ${miss("typ")}<span class="mute" style="font-weight:500">Filled: E when an e-commerce GSTIN is given, otherwise OE</span></label>`);
+  if (has("tot")) out.push(`<label>Total Number · ${miss("tot")}<span class="mute" style="font-weight:500">Counted from Sr. No. From and To</span></label>`);
+  if (has("can")) out.push(`<label>Cancelled · ${miss("can")}<span class="mute" style="font-weight:500">Filled with 0</span></label>`);
   if (has("desc")) out.push(`<label>Description · ${miss("desc")}<span class="mute" style="font-weight:500">Filled from the HSN/SAC list</span></label>`);
-  for (const c of T[ds.type].cols) if (c.kind === "amt0" && has(c.k)) out.push(`<label>${esc(c.h)} · ${cnt(b(c.k))} blank<select class="f" data-zero="${c.k}"><option value="">Show as problem (I'll fill)</option><option value="1"${ds.opt.zero[c.k] ? " selected" : ""}>Fill with 0</option></select></label>`);
+  for (const c of T[ds.type].cols) if (c.kind === "amt0" && has(c.k)) out.push(`<label>${esc(c.h)} · ${miss(c.k)}<select class="f" data-zero="${c.k}"><option value="">Show as problem (I'll fill)</option><option value="1"${ds.opt.zero[c.k] ? " selected" : ""}>Fill with 0</option></select></label>`);
   return out.length ? `<div class="blanks"><h3>Blank cells — what should we do?</h3><div class="bl">${out.join("")}</div></div>` : "";
 }
 
@@ -1029,11 +1460,12 @@ function viewRows(ds) { const R = ds.res; return ds.view === "err" ? R.errRows :
 function renderPanel(keep) {
   const ds = cur(), P = $("#panel");
   if (!ds) { P.innerHTML = `<div class="empty">Upload a file in Step 2 to see it here.</div>`; $("#s3").className = ""; return; }
-  if (!ds.res) { P.innerHTML = `<div class="empty">${ds.type ? "Choose the missing required columns on this file's card in Step 2." : "Choose whether this file is B2B, CN / DN or HSN in Step 2."}</div>`; return; }
+  if (!ds.res) { P.innerHTML = `<div class="empty">${ds.type ? "Choose the missing required columns on this file's card in Step 2." : "Choose the table type for this file in Step 2."}</div>`; return; }
   const R = ds.res, gw = $("#gw"), st = keep && gw ? [gw.scrollTop, gw.scrollLeft] : [0, 0];
   const cols = T[ds.type].cols, tpl = "64px " + cols.map(c => c.w + "px").join(" ");
   const errN = R.errRows.length;
   P.innerHTML = `<div class="kpis"><div class="kpi"><span>Rows</span><strong>${cnt(ds.rows.length)}</strong></div><div class="kpi${R.errCells ? " e" : " k"}"><span>Problems to fix</span><strong>${cnt(R.errCells)}</strong></div><div class="kpi"><span>Notes to review</span><strong>${cnt(R.warnCells)}</strong></div><div class="kpi k"><span>Auto-fixed cells</span><strong>${cnt(R.fixCells)}</strong></div></div>
+  ${quickHTML(ds)}
   ${choicesHTML(ds)}
   ${ds.type === "hsn" && masterState !== "ok" ? `<div class="blanks">${masterState === "loading" ? "Loading the HSN/SAC list (22,614 codes)…" : "The HSN/SAC list could not load, so HSN codes are not checked against it. Keep hsn-master.js next to this page."}</div>` : ""}
   <div class="tools"><div class="seg" role="group" aria-label="Show"><button type="button" data-view="all" aria-pressed="${ds.view === "all"}">All rows (${cnt(ds.rows.length)})</button><button type="button" data-view="err" aria-pressed="${ds.view === "err"}">Rows to fix (${cnt(errN)})</button><button type="button" data-view="fix" aria-pressed="${ds.view === "fix"}">Auto-fixed (${cnt(R.fixRows.length)})</button></div>
@@ -1076,6 +1508,8 @@ $("#panel").addEventListener("click", e => {
   const ds = cur(); if (!ds) return;
   const v = e.target.closest("[data-view]"); if (v) { ds.view = v.dataset.view; renderPanel(); return; }
   if (e.target.id === "firstErr") { nextProblem(ds, -1); return; }
+  const q = e.target.closest("[data-q]");
+  if (q) { const k = q.dataset.q; if (k === "b2c") moveRows(ds, ds.res.moves.noGstin, "move rows without GSTIN to B2C"); else if (k === "small") moveRows(ds, ds.res.moves.notB2cl, "move rows to B2C small"); else if (k === "merge") mergeHSN(ds); else if (k === "undo") undo(ds); return; }
   if (e.target.id === "csvOne") { saveFile(fname(ds.name.replace(/\.(csv|xlsx?|txt)$/i, "")) + " corrected.csv", ENG.toCSV(ds, ds.res), "text/csv"); return; }
   const c = e.target.closest("[data-r][data-c]"); if (c) openEd(ds, +c.dataset.r, +c.dataset.c);
 });
@@ -1123,12 +1557,17 @@ function openEd(ds, r, c) {
   $("#edF").innerHTML = html;
   $("#edL").textContent = col.kind === "date" ? "New value (any date format works, saved as dd-mmm-yyyy)" : "New value";
   let sug = "";
-  if (col.kind === "hsn" && ENG.hasMaster()) {
-    const m = ENG.master();
-    if (val && m[val]) sug = `<div class="mute" style="font-size:14px">${esc(val)}: ${esc(m[val])}${val.length > 4 ? ` · under ${esc(val.slice(0, 4))} ${esc(ENG.heading(val).slice(0, 90))}` : ""}</div>`;
-    else if (/^\d+$/.test(val)) { const s = ENG.hsnSuggest(val); sug = s.length ? `<div style="font-weight:700;font-size:14px">Did you mean</div>` + s.map(x => `<button type="button" data-code="${x.code}"><b>${x.code}</b> — ${esc(x.desc.slice(0, 110))}<br><span class="mute">${esc(x.why)}${x.code.length > 4 ? " · " + esc(ENG.heading(x.code).slice(0, 70)) : ""}</span></button>`).join("") : `<div class="mute">No close match in the HSN/SAC list.</div>`; }
+  if (col.kind === "hsn" && ENG.hasMaster() && val && ENG.master()[val]) sug += `<div class="mute" style="font-size:14px">${esc(val)}: ${esc(ENG.master()[val])}${val.length > 4 ? ` · under ${esc(val.slice(0, 4))} ${esc(ENG.heading(val).slice(0, 90))}` : ""}</div>`;
+  if (ds.type === "hsn" && col.k === "rt" && f === 3) {
+    const ix = T.hsn.ix, nm = k => R.nums[r * R.NC + ix[k]], rt = nm("rt"), tx = nm("tx");
+    if (ENG.RATES.includes(rt) && tx > 0) {
+      const t = Math.round(tx * rt) / 100, inter = nm("ia") > 0 && !nm("ca") && !nm("sa"), half = Math.round(tx * rt / 2) / 100;
+      sug += `<div class="mute" style="font-size:14px">If ${esc(R.cells[r][c])}% is right, the tax amounts are wrong instead:</div><button type="button" data-fix="${inter ? "ia" : "ca,sa"}" data-val="${inter ? t : half}"><b>${inter ? `Set IGST to ${t}` : `Set CGST and SGST to ${half} each`}</b><br><span class="mute">${esc(R.cells[r][c])}% of taxable value ${tx}</span></button>`;
+    }
   }
-  if (col.kind === "gstin" && val.length === 15) { const e = ENG.gstinError(val); const mm = e && e.match(/should be ([0-9A-Z])/); if (mm) sug = `<button type="button" data-code="${val.slice(0, 14) + mm[1]}"><b>${val.slice(0, 14) + mm[1]}</b> — same GSTIN with the correct check digit</button>`; }
+  const list = ENG.suggest(ds, R, r, c, ctx());
+  if (list.length) sug += `<div style="font-weight:700;font-size:14px">Suggestions — tap to use</div>` + list.map(x => `<button type="button" data-code="${esc(x.v)}"><b>${esc(x.v === "" ? "(blank)" : x.v)}</b>${x.why ? `<br><span class="mute">${esc(x.why)}</span>` : ""}</button>`).join("");
+  else if (col.kind === "hsn" && /^\d+$/.test(val) && !(ENG.master() || {})[val]) sug += `<div class="mute">No close match in the HSN/SAC list.</div>`;
   $("#edS").innerHTML = sug;
   let same = 0; if (val !== "") for (const row of R.cells) if (row[c] === val) same++;
   $("#edAW").hidden = same < 2; $("#edA").checked = false;
@@ -1152,7 +1591,11 @@ function nextProblem(ds, after) {
 $("#edV").addEventListener("click", () => saveEd(false));
 $("#edN").addEventListener("click", () => saveEd(true));
 $("#edC").addEventListener("click", closeEd);
-$("#ed").addEventListener("click", e => { if (e.target.id === "ed") closeEd(); const b = e.target.closest("[data-code]"); if (b) { $("#edI").value = b.dataset.code; $("#edI").focus(); } });
+$("#edD").addEventListener("click", () => { if (!E) return; const {ds, r} = E; closeEd(); deleteRow(ds, r); });
+$("#ed").addEventListener("click", e => {
+  const fx = e.target.closest("[data-fix]");
+  if (fx && E) { const {ds, r} = E, NC = E.ds.res.NC, ix = T[ds.type].ix; fx.dataset.fix.split(",").forEach(k => ds.ov.set(r * NC + ix[k], fx.dataset.val)); if (fx.dataset.fix === "ia") { ds.ov.set(r * NC + ix.ca, "0"); ds.ov.set(r * NC + ix.sa, "0"); } else ds.ov.set(r * NC + ix.ia, "0"); closeEd(); rebuildOne(ds); nextProblem(ds, r); return; }
+  if (e.target.id === "ed") closeEd(); const b = e.target.closest("[data-code]"); if (b) { $("#edI").value = b.dataset.code; $("#edI").focus(); } });
 document.addEventListener("keydown", e => { if ($("#ed").hidden) return; if (e.key === "Escape") closeEd(); if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); saveEd(true); } });
 
 /* ---------- output ---------- */
@@ -1166,16 +1609,18 @@ function renderOut() {
   else if (errs) { msg = `${cnt(errs)} problem${errs > 1 ? "s" : ""} to fix in Step 3`; subm = "Download unlocks when every pink cell is fixed."; }
   const okAll = D.length && c.ok && !notReady && !errs;
   out = all.length && c.ok ? ENG.toJSON(all.map(ds => ({ds, res: ds.res})), c) : null;
-  if (okAll) { const t = out.tot; msg = `Ready · ${MONTHS[+c.fp.slice(0, 2) - 1]} ${c.fp.slice(2)}`; subm = [t.b2b && `${cnt(t.b2b.docs)} B2B invoices`, t.cdnr_C && `${cnt(t.cdnr_C.docs)} credit notes`, t.cdnr_D && `${cnt(t.cdnr_D.docs)} debit notes`, (t.hsn_b2b || t.hsn_b2c) && `${cnt((t.hsn_b2b?.docs || 0) + (t.hsn_b2c?.docs || 0))} HSN rows`].filter(Boolean).join(" · "); }
+  if (okAll) { const t = out.tot; msg = `Ready · ${MONTHS[+c.fp.slice(0, 2) - 1]} ${c.fp.slice(2)}`; subm = [t.b2b && `${cnt(t.b2b.docs)} B2B`, t.b2cl && `${cnt(t.b2cl.docs)} B2C large`, t.b2cs && `${cnt(t.b2cs.docs)} B2C small lines`, t.exp && `${cnt(t.exp.docs)} exports`, t.cdnr_C && `${cnt(t.cdnr_C.docs)} CN`, t.cdnr_D && `${cnt(t.cdnr_D.docs)} DN`, (t.hsn_b2b || t.hsn_b2c) && `${cnt((t.hsn_b2b?.docs || 0) + (t.hsn_b2c?.docs || 0))} HSN`, t.docs && `${cnt(t.docs.docs)} doc series`].filter(Boolean).join(" · "); }
   sb.className = "sbar " + (okAll ? "ok" : D.length ? "bad" : "");
   $("#sbT").textContent = msg; $("#sbS").textContent = subm;
   $("#dl").disabled = $("#cp").disabled = !okAll;
-  const rowsDef = [["b2b","B2B invoices"],["cdnr_C","Credit notes"],["cdnr_D","Debit notes"],["hsn_b2b","HSN summary (B2B)"],["hsn_b2c","HSN summary (B2C)"]];
+  const rowsDef = [["b2b","B2B invoices"],["b2cl","B2C large invoices"],["b2cs","B2C small (state + rate lines)"],["exp","Export invoices"],["cdnr_C","Credit notes"],["cdnr_D","Debit notes"],["hsn_b2b","HSN summary (B2B)"],["hsn_b2c","HSN summary (B2C)"],["docs","Document series"]];
   const t = out ? out.tot : {};
   const present = rowsDef.filter(([k]) => t[k]);
-  $("#tot").innerHTML = present.length ? `<thead><tr><th>Section</th><th class="num">Entries</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Cess</th></tr></thead><tbody>${present.map(([k, n]) => `<tr><td>${n}</td><td class="num">${cnt(t[k].docs)}</td>${["tx","ia","ca","sa","cs"].map(m => `<td class="num">${inr(t[k][m])}</td>`).join("")}</tr>`).join("")}</tbody>` : `<tbody><tr><td class="mute">Nothing yet.</td></tr></tbody>`;
-  let xc = "";
-  if (t.b2b && t.hsn_b2b) { const net = t.b2b.tx - (t.cdnr_C?.tx || 0) + (t.cdnr_D?.tx || 0), d = t.hsn_b2b.tx - net; xc = Math.abs(d) <= 1 ? "HSN (B2B) taxable value matches B2B invoices − credit notes + debit notes ✓" : `Check: HSN (B2B) taxable ${inr(t.hsn_b2b.tx)} vs B2B invoices − credit + debit notes ${inr(net)} (difference ${inr(d)}). The portal compares these.`; }
+  $("#tot").innerHTML = present.length ? `<thead><tr><th>Section</th><th class="num">Entries</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Cess</th></tr></thead><tbody>${present.map(([k, n]) => (k === "docs" ? `<tr><td>${n}</td><td class="num">${cnt(t[k].docs)}</td><td colspan="5" class="mute">Serial ranges</td></tr>` : `<tr><td>${n}</td><td class="num">${cnt(t[k].docs)}</td>${["tx","ia","ca","sa","cs"].map(m => `<td class="num">${inr(t[k][m])}</td>`).join("")}</tr>`)).join("")}</tbody>` : `<tbody><tr><td class="mute">Nothing yet.</td></tr></tbody>`;
+  const xs = [], net = k => (t[k] ? t[k].tx : 0);
+  if (t.hsn_b2b && (t.b2b || t.cdnr_C || t.cdnr_D)) { const want = net("b2b") - net("cdnr_C") + net("cdnr_D"), d = t.hsn_b2b.tx - want; xs.push(Math.abs(d) <= 1 ? "HSN (B2B) taxable matches B2B − credit + debit notes ✓" : `HSN (B2B) taxable ${inr(t.hsn_b2b.tx)} vs B2B − credit + debit notes ${inr(want)}: difference ${inr(d)}.`); }
+  if (t.hsn_b2c && (t.b2cl || t.b2cs || t.exp)) { const want = net("b2cl") + net("b2cs") + net("exp"), d = t.hsn_b2c.tx - want; xs.push(Math.abs(d) <= 1 ? "HSN (B2C) taxable matches B2C large + B2C small + exports ✓" : `HSN (B2C) taxable ${inr(t.hsn_b2c.tx)} vs B2C large + small + exports ${inr(want)}: difference ${inr(d)}.`); }
+  const xc = xs.length ? xs.join(" ") + (xs.some(x => !x.endsWith("✓")) ? " The portal compares these." : "") : "";
   $("#xcheck").textContent = xc;
   $("#dls").innerHTML = all.length > 1 ? `<button class="btn sm" type="button" id="csvAll">Download all corrected files (CSV)</button>` : "";
   const txt = out ? JSON.stringify(out.json, null, 2) : "{}";
@@ -1206,7 +1651,9 @@ $("#cp").addEventListener("click", async () => {
   catch (e) { const ta = document.createElement("textarea"); ta.value = s; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); toast(ok ? "JSON copied" : "Copy blocked by the browser"); }
 });
 const sbarRO = new ResizeObserver(() => { document.body.style.paddingBottom = ($("#sbar").offsetHeight + 12) + "px"; $("#toast").style.bottom = ($("#sbar").offsetHeight + 12) + "px"; }); sbarRO.observe($("#sbar"));
-document.querySelectorAll("[data-tpl]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.tpl; saveFile(`GSTR1 ${TYPE_NAMES[k].replace(/ \/ /, "-")} template.csv`, T[k].cols.map(c => c.h).join(",") + "\r\n", "text/csv"); }));
+$("#tpls").insertAdjacentHTML("beforeend", Object.keys(T).map(k => `<button class="btn sm" type="button" data-tpl="${k}">${esc(T[k].short)}</button>`).join(""));
+$("#tpls").addEventListener("click", e => { const k = e.target.dataset.tpl; if (k) saveFile(`GSTR1 ${fname(T[k].short)} template.csv`, T[k].cols.map(c => /[",]/.test(c.h) ? `"${c.h}"` : c.h).join(",") + "\r\n", "text/csv"); });
+$("#reqTable").innerHTML = `<thead><tr><th>Table</th><th>Mandatory</th><th>Optional</th></tr></thead><tbody>` + Object.values(T).map(x => `<tr><td><b>${esc(x.label)}</b></td><td>${x.cols.filter(c => c.req).map(c => esc(c.h) + (c.mk ? " <span class=\"mute\">(auto)</span>" : "")).join(", ")}</td><td class="mute">${x.cols.filter(c => !c.req).map(c => esc(c.h)).join(", ")}</td></tr>`).join("") + "</tbody>";
 
 $("#copyMail").addEventListener("click", async () => {
   const m = "praveenk20104@gmail.com";
@@ -1218,7 +1665,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:" && !window.cl
 
 /* ---------- start ---------- */
 if (sv.g) $("#gstin").value = sv.g;
-else { sample = true; $("#sample").hidden = false; $("#gstin").value = SAMPLE_GSTIN; $("#month").value = "11"; $("#year").value = "2026"; for (const [n, t] of Object.entries(SAMPLES)) addTable(n, ENG.parseCSV(t)); act = D[0] && D[0].id; }
+else { sample = true; $("#sample").hidden = false; $("#gstin").value = SAMPLE_GSTIN; $("#month").value = "11"; $("#year").value = "2026"; for (const [n, t] of Object.entries(SAMPLES)) addTable(n, ENG.parseCSV(t), null, n); act = D[0] && D[0].id; }
 gHint(); rebuildAll();
 }
 </script>
