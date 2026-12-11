@@ -20,6 +20,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#e8f3ee);--em:light-dark(#00a86b,#14b87a);--on-em:#03130c;--emt:light-dark(#e3f6ee,#0b3324);--pink:light-dark(#ffd6e0,#4a1e2a);--on-pink:light-dark(#5c0b20,#ffe0e8);--amb:light-dark(#fff1cc,#3d3010);--on-amb:light-dark(#6b4500,#ffd98a);--panel:light-dark(#f2f6f4,#0a2219);--line:light-dark(#0b0b0b,#3a6a55);--soft:light-dark(#d5ded9,#1d3a2e);--mute:light-dark(#4a5550,#a3bcb1);--err:light-dark(#b0102a,#ff8a9a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:84px}
 .band{padding-block:clamp(22px,3.5vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
@@ -175,6 +176,7 @@ input.f,select.f{height:44px;border:2px solid var(--line);background:var(--bg);p
     </label>
     <div class="bar2">
       <div class="sample" id="sample" hidden><span>Showing sample files with a few mistakes on purpose.</span><button class="btn sm" type="button" id="clearSample">Clear sample</button></div>
+      <button class="btn sm" type="button" id="trySample">See an example with sample files</button>
       <div class="tpl" id="tpls"><span class="mute">Blank templates:</span></div>
     </div>
     <div class="cards" id="cards"></div>
@@ -1212,10 +1214,10 @@ if (window.claude && window.claude.use) window.claude.use("downloads").then(d =>
 const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 $("#month").innerHTML = MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}">${m}</option>`).join("");
 { const ys = []; for (let y = now.getFullYear() + 1; y >= now.getFullYear() - 3; y--) ys.push(`<option>${y}</option>`); $("#year").innerHTML = ys.join(""); }
-const sv = {g: store.get("gst.gstin"), fp: store.get("gst.fp"), t: store.get("gst.turn")};
-$("#month").value = sv.fp ? sv.fp.slice(0, 2) : String(prev.getMonth() + 1).padStart(2, "0");
-$("#year").value = sv.fp ? sv.fp.slice(2) : String(prev.getFullYear());
-if (sv.t) $("#turn").value = sv.t;
+// The page always opens empty: no GSTIN or data is remembered, so one client's details never carry over to the next.
+const resetPeriod = () => { $("#month").value = String(prev.getMonth() + 1).padStart(2, "0"); $("#year").value = String(prev.getFullYear()); };
+resetPeriod();
+try { localStorage.removeItem("gst.gstin"); localStorage.removeItem("gst.fp"); localStorage.removeItem("gst.turn"); } catch (e) {}
 function ctx() {
   const sup = $("#gstin").value.toUpperCase().trim(), m = +$("#month").value, y = +$("#year").value;
   return {sup, supState: sup.slice(0, 2), fp: $("#month").value + y, pEndN: y * 10000 + m * 100 + new Date(y, m, 0).getDate(), period: MONTHS[m - 1] + " " + y, minHsn: +$("#turn").value, ok: !!sup && !ENG.gstinError(sup)};
@@ -1226,8 +1228,8 @@ function gHint() {
   $("#s1").className = g && !e ? "done" : ""; $("#s1").textContent = g && !e ? "Step 1 ✓" : "Step 1";
 }
 let tm;
-$("#gstin").addEventListener("input", () => { gHint(); if (!sample) store.set("gst.gstin", $("#gstin").value.toUpperCase().trim()); clearTimeout(tm); tm = setTimeout(rebuildAll, 250); });
-["#month", "#year", "#turn"].forEach(s => $(s).addEventListener("change", () => { if (!sample) { store.set("gst.fp", $("#month").value + $("#year").value); store.set("gst.turn", $("#turn").value); } rebuildAll(); }));
+$("#gstin").addEventListener("input", () => { gHint(); clearTimeout(tm); tm = setTimeout(rebuildAll, 250); });
+["#month", "#year", "#turn"].forEach(s => $(s).addEventListener("change", rebuildAll));
 
 /* ---------- HSN master (loads after the page shows) ---------- */
 let masterState = "loading";
@@ -1312,11 +1314,18 @@ $("#pick").addEventListener("change", e => { takeFiles([...e.target.files]); e.t
   ["dragleave", "drop"].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.remove("over"); }));
   d.addEventListener("drop", e => takeFiles([...(e.dataTransfer?.files || [])])); }
 function clearSample(full) {
-  sample = false; D = []; act = null; fails.length = 0; $("#sample").hidden = true;
-  $("#gstin").value = sv.g || ""; gHint();
+  sample = false; D = []; act = null; fails.length = 0; $("#sample").hidden = true; $("#trySample").hidden = false;
+  $("#gstin").value = ""; resetPeriod(); gHint();
   if (full) rebuildAll();
 }
+function loadSample() {
+  D = []; act = null; fails.length = 0; sample = true; $("#sample").hidden = false; $("#trySample").hidden = true;
+  $("#gstin").value = SAMPLE_GSTIN; $("#month").value = "11"; $("#year").value = "2026"; gHint();
+  for (const [n, t] of Object.entries(SAMPLES)) addTable(n, ENG.parseCSV(t), null, n);
+  act = D[0] && D[0].id; rebuildAll();
+}
 $("#clearSample").addEventListener("click", () => clearSample(true));
+$("#trySample").addEventListener("click", loadSample);
 
 function renderCards() {
   $("#cards").innerHTML = fails.map((f, i) => `<article class="card"><div class="hd"><span class="nm">${esc(f.name)}</span><button class="x" type="button" data-rmf="${i}" aria-label="Remove">×</button></div><div class="bd"><span><span class="tag bad">Not read</span> ${esc(f.msg)}</span></div></article>`).join("") +
@@ -1664,8 +1673,7 @@ $("#copyMail").addEventListener("click", async () => {
 if ("serviceWorker" in navigator && location.protocol === "https:" && !window.claude) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
 
 /* ---------- start ---------- */
-if (sv.g) $("#gstin").value = sv.g;
-else { sample = true; $("#sample").hidden = false; $("#gstin").value = SAMPLE_GSTIN; $("#month").value = "11"; $("#year").value = "2026"; for (const [n, t] of Object.entries(SAMPLES)) addTable(n, ENG.parseCSV(t), null, n); act = D[0] && D[0].id; }
+$("#gstin").value = "";
 gHint(); rebuildAll();
 }
 </script>
