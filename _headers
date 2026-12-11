@@ -1,0 +1,15 @@
+# Cache rules for Cloudflare Pages and Netlify (Vercel reads vercel.json instead)
+/hsn-master.js
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/icon.svg
+  Cache-Control: public, max-age=604800
+/
+  Cache-Control: public, max-age=0, must-revalidate
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN

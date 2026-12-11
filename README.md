@@ -1,41 +1,36 @@
-# GSTR-1 CSV to JSON — deploy guide
+# GSTR-1 CSV to JSON
 
 Designed and developed by Praveen Kumar · https://praveenjha.netlify.app/ · praveenk20104@gmail.com
 
-This folder is the whole website. It has no server code and no database: every file is processed inside the user's own browser.
+This folder is the whole website. There is no server code and no database: every file a user uploads is read and checked inside that user's own browser.
 
 | File | What it is |
 |---|---|
-| index.html | The tool (page, checks and JSON builder) |
-| hsn-master.js | Your HSN/SAC master (22,614 codes and descriptions) |
-| sw.js | Makes the site work offline after the first visit |
-| manifest.webmanifest, icon.svg | Lets people "Add to Home screen" on phones |
+| index.html | The tool: page, checks, suggestions and JSON builder |
+| hsn-master.js | HSN/SAC master (22,614 codes with official descriptions) |
+| sw.js | Lets the site open offline after the first visit; the page itself is always fetched fresh when online |
+| vercel.json | Cache and safety headers for Vercel |
+| _headers | The same rules for Cloudflare Pages and Netlify |
+| manifest.webmanifest, icon.svg | "Add to Home screen" on phones |
 
-## Free hosting on Cloudflare Pages (recommended)
+## Deploy on GitHub + Vercel
 
-1. Make a free account at dash.cloudflare.com.
-2. Go to **Workers & Pages → Create → Pages → Upload assets** (direct upload).
-3. Name the project, for example `gstr1-json`. Your address will be `https://gstr1-json.pages.dev`.
-4. Drag this whole folder (not the zip) into the upload box, then click **Deploy**.
-5. Open the address on your phone and laptop to check it.
+1. Create a GitHub repository and upload all the files in this folder (not the zip), so `index.html` sits at the top level.
+2. On vercel.com: Add New → Project → import the repository. Framework Preset: Other. Leave Build Command and Output Directory empty. Deploy.
+3. To update later, upload the changed files to GitHub and commit. Vercel redeploys by itself. Also change `VERSION` in sw.js each time.
 
-To update later: open the project → **Create new deployment** → upload the folder again. Also change `VERSION` in sw.js (for example `gstr1-v2-2`) so returning users get the new files.
+Note: Vercel's free Hobby plan is for personal, non-commercial use. If the site is used for a business or by many people, use Vercel Pro or Cloudflare Pages.
 
-### Your own domain (optional, paid)
-`*.pages.dev` is free forever. A custom name like `gstjson.in` costs about ₹500–1,000 a year from any registrar. In the Pages project open **Custom domains → Set up a domain** and follow the steps. Truly free domains (.tk, .ml and similar) are no longer offered and are unreliable for business use.
+## Deploy on Cloudflare Pages (free, best for very high traffic)
 
-### Other free options
-- **GitHub Pages:** put the files in a public repo → Settings → Pages → Deploy from branch. Address: `yourname.github.io/repo`.
-- **Netlify:** app.netlify.com → Add new site → Deploy manually → drag the folder. The free plan has a monthly bandwidth limit.
+dash.cloudflare.com → Workers & Pages → Create → Pages → Upload assets → drag this folder → Deploy. The address will be `your-name.pages.dev`. Static requests and bandwidth are unlimited on the free plan.
 
-## Will it handle 50,000 people at once?
+## Why 50,000 people at once is fine
 
-Yes. The host only sends the same static files (about 1.6 MB, roughly 400 KB compressed) to each visitor; all checking and conversion runs on each person's own device. On Cloudflare Pages, static requests and bandwidth are unlimited on the free plan, served from its global network. There is no server to overload and no data is stored anywhere.
-
-## Speed
-
-Tested with 50,000 rows: file read, every cell checked, and the table shown in under 1 second on a laptop. Fixing a cell re-checks the whole file in well under 1 second. Older phones take roughly 2–3 times longer.
+- The host only sends the same static files to everyone from a worldwide CDN. Nothing runs on a server, so there is no server to overload and no queue.
+- First visit downloads about 1.6 MB (about 400 KB compressed). hsn-master.js is cached for 7 days and by the offline worker, so repeat visits load almost instantly.
+- All checking runs on each user's own device: 50,000 rows are read, checked and shown in about 1 second on a normal laptop (2–3 seconds on older phones).
 
 ## Before you rely on it
 
-GSTN does not publish an official JSON schema. Upload one generated file on the portal (**Returns → GSTR-1 → Prepare offline → Upload**) and match the portal's summary with the tool's totals before filing.
+GSTN does not publish an official JSON schema. Upload one generated file on the portal (Returns → GSTR-1 → Prepare offline → Upload) and compare the portal's summary with the tool's totals before filing.
